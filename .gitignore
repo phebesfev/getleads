@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# Env and data
+.env
+*.db
+*.sqlite3
+data/
+# Node (the frontend also has its own)
+node_modules/
+dist/
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
