@@ -1,0 +1,20 @@
+# GetLeads Implementation Progress
+
+This file tracks what has been built in simple terms, aligned with [GetLeads_Decision_Record.md](GetLeads_Decision_Record.md).
+
+## Completed
+
+### 1. Foundation & Job Runner (Features 1 and 2)
+- **Web server & config**: Set up FastAPI with `.env` settings (API keys stay out of code).
+- **Database & migrations**: Set up SQLite (WAL mode) with SQLAlchemy 2.0 and Alembic, and created the `jobs` table.
+- **Health & errors**: Added `/health` (checks the database and shows `true`/`false` for each API key) and a single consistent JSON error format.
+- **Job runner**: Added `POST /api/v1/jobs` and `GET /api/v1/jobs/{job_id}` to run background tasks and save their progress. On startup, any job left `running` from a crash/restart is marked `failed`.
+- **Docker, CI & OpenAPI**: Added `Dockerfile`, GitHub Actions CI (`ruff`, `mypy`, `alembic`, `pytest`), and live `/openapi.json` for the frontend.
+
+## Up Next
+
+### 2. Accounts: Register, Log In, Roles (Feature 3)
+- User registration, password hashing, short-lived tokens, `seller`/`admin` roles, and `user_id` scoping in the base repository.
+
+### 3. Profile from a Website (Feature 5)
+- Port website analysis from `legacy/server.py` into a job, with URL validation, validated AI output, and progress steps.
