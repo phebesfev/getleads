@@ -9,6 +9,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    # for the auth
+    access_token_expire_minutes: int = 30
+    jwt_algorithm: str = "HS256"
 
     app_name: str = "GetLeads"
     app_env: str = "development"

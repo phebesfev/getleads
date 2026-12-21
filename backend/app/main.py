@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api.v1 import health, jobs
+from app.api.v1 import auth, health, jobs
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.errors import register_exception_handlers
@@ -30,6 +30,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(jobs.router, prefix=settings.api_v1_prefix)
+    app.include_router(auth.router, prefix=settings.api_v1_prefix)
 
     return app
 

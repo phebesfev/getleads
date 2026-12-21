@@ -11,10 +11,13 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Job runner**: Added `POST /api/v1/jobs` and `GET /api/v1/jobs/{job_id}` to run background tasks and save their progress. On startup, any job left `running` from a crash/restart is marked `failed`.
 - **Docker, CI & OpenAPI**: Added `Dockerfile`, GitHub Actions CI (`ruff`, `mypy`, `alembic`, `pytest`), and live `/openapi.json` for the frontend.
 
-## Up Next
-
 ### 2. Accounts: Register, Log In, Roles (Feature 3)
-- User registration, password hashing, short-lived tokens, `seller`/`admin` roles, and `user_id` scoping in the base repository.
+- **Users table & migration**: Added `users` table (`id`, `email`, `hashed_password`, `role`, `is_active`, `created_at`) and `jobs.user_id` foreign key.
+- **Security**: Added `argon2` password hashing, short-lived JWTs, and `get_current_user` / `require_admin` dependencies (blocking deactivated users).
+- **Tenancy**: Added `BaseRepository` that always filters queries by `user_id`.
+- **Auth endpoints**: Added `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, and `GET /api/v1/auth/me`.
+
+## Up Next
 
 ### 3. Profile from a Website (Feature 5)
 - Port website analysis from `legacy/server.py` into a job, with URL validation, validated AI output, and progress steps.

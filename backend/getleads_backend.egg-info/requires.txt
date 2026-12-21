@@ -4,6 +4,8 @@ pydantic<3.0.0,>=2.9.0
 pydantic-settings<3.0.0,>=2.6.0
 sqlalchemy<3.0.0,>=2.0.35
 alembic<2.0.0,>=1.14.0
+pwdlib[argon2]<1.0.0,>=0.2.1
+pyjwt<3.0.0,>=2.9.0
 
 [dev]
 pytest<9.0.0,>=8.3.0
