@@ -17,6 +17,12 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Tenancy**: Added `BaseRepository` that always filters queries by `user_id`.
 - **Auth endpoints**: Added `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, and `GET /api/v1/auth/me`.
 
+### 3. Profile from a Website (Feature 5)
+- **URL safety**: Added `validate_public_url` to block non-HTTP(S) schemes and private/local IP addresses.
+- **Connectors**: Added `website.py` (fetch & clean text) and `deepseek.py` (JSON completions).
+- **Staged job**: Registered `profile_from_website` in `JobRunner` (5 progress steps, wrapped `<website_data>`, Pydantic-validated `DraftProfile`).
+- **Endpoint & offline test**: Added `POST /api/v1/profiles/from-website` and offline fixture tests.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)

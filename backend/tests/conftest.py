@@ -23,6 +23,7 @@ def client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[TestClient, None, None]:
     monkeypatch.setattr("app.api.v1.jobs.SessionLocal", db_session_factory)
+    monkeypatch.setattr("app.api.v1.profiles.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.main.SessionLocal", db_session_factory)
 
     app = create_app()
