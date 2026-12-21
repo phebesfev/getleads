@@ -6,6 +6,9 @@ export const router = createBrowserRouter([
   {
     path: "/",
     element: <App />,
-    children: [{ path: "sign-in", element: <SignIn /> }],
+    children: [
+      { index: true, element: <SignIn /> },
+      { path: "sign-in", element: <SignIn /> },
+    ],
   },
 ]);
