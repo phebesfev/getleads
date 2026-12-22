@@ -23,6 +23,11 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Staged job**: Registered `profile_from_website` in `JobRunner` (5 progress steps, wrapped `<website_data>`, Pydantic-validated `DraftProfile`).
 - **Endpoint & offline test**: Added `POST /api/v1/profiles/from-website` and offline fixture tests.
 
+### 4. Profile Management & Admin Users (Features 4 and 6)
+- **`customer_profiles` table**: Added `CustomerProfile` model + Alembic migration, scoped by `user_id` via `BaseRepository` and marked `is_reviewed = True` on save (BR-08).
+- **Profile CRUD**: Added `POST/GET/PATCH/DELETE /api/v1/profiles` endpoints.
+- **Admin Users**: Added `GET/POST/PATCH /api/v1/admin/users` (protected by `require_admin`) to list, create, edit roles, and deactivate/re-enable accounts.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)

@@ -5,7 +5,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 from app.core.config import get_settings
 from app.core.database import Base
-from app.models import job, user  # noqa: F401  # ensure models are registered on Base.metadata
+from app.models import customer_profile, job, user  # noqa: F401  # ensure models are registered on Base.metadata
 
 config = context.config
 
