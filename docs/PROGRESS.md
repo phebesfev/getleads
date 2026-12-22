@@ -28,6 +28,11 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Profile CRUD**: Added `POST/GET/PATCH/DELETE /api/v1/profiles` endpoints.
 - **Admin Users**: Added `GET/POST/PATCH /api/v1/admin/users` (protected by `require_admin`) to list, create, edit roles, and deactivate/re-enable accounts.
 
+### 5. Finding People: Search Plan, Discovery & De-duplication (Feature 7)
+- **Models & migration**: Added `search_runs`, `companies`, `leads`, and `usage` tables.
+- **Discovery pipeline**: Added Apify connector, AI search planner, `lead_search` job handler (deduplicates by `linkedin_url`, groups by `Company`, logs paid calls to `usage`).
+- **Endpoints & tests**: Added `POST /api/v1/searches` (enforces `is_reviewed` per BR-08), `GET /api/v1/searches/{run_id}`, `GET /api/v1/searches/{run_id}/leads`, and offline fixture tests.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)
