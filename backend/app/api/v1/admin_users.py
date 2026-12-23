@@ -32,6 +32,7 @@ def create_user(body: AdminUserCreate, db: Session = Depends(get_db)) -> User:
         raise AppError("conflict", "Email already registered", status_code=409)
 
     user = User(
+        full_name=body.full_name.strip(),
         email=email,
         hashed_password=hash_password(body.password),
         role=body.role.value,
