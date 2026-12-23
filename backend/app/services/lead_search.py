@@ -5,10 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.connectors.apify import search_people_apify
 from app.connectors.deepseek import call_deepseek_json
-from app.core.database import SessionLocal
 from app.models.customer_profile import CustomerProfile
 from app.models.search import Company, Lead, SearchRun, UsageLog
 from app.services.job_runner import JobContext, job_runner
+from app.services.lead_exclusion import get_excluded_urls
+from app.services.lead_scoring import score_leads_in_batches
 
 
 def _normalize(value: str) -> str:
@@ -39,75 +40,84 @@ def run_lead_search(ctx: JobContext) -> dict[str, Any]:
     user_id = str(ctx.payload["user_id"])
     max_items = int(ctx.payload.get("max_items", 20))
 
-    with SessionLocal() as db:
-        run = db.get(SearchRun, run_id)
-        profile = db.get(CustomerProfile, profile_id)
-        if run is None or profile is None:
-            raise ValueError("SearchRun or CustomerProfile not found")
+    db = ctx._db
+    run = db.get(SearchRun, run_id)
+    profile = db.get(CustomerProfile, profile_id)
+    if run is None or profile is None:
+        raise ValueError("SearchRun or CustomerProfile not found")
 
-        run.status = "running"
+    run.status = "running"
+    db.commit()
+
+    try:
+        ctx.update_progress(20, "planning_search")
+        plan = call_deepseek_json(
+            "Generate 2-3 concise Google/LinkedIn search queries to find target buyers. "
+            "Return JSON with key: queries (list of strings).",
+            f"Company: {profile.company_name}\nProduct: {profile.product_description}\n"
+            f"Target roles: {profile.target_roles}",
+        )
+        queries = [str(q) for q in plan.get("queries", [])][:3] or [
+            f"site:linkedin.com/in {r}" for r in profile.target_roles[:2]
+        ]
+        db.add(
+            UsageLog(
+                user_id=user_id,
+                provider="ai",
+                operation="search_plan",
+                items_pulled=len(queries),
+            )
+        )
+
+        ctx.update_progress(50, "discovering_leads")
+        raw_items = search_people_apify(queries, max_items=max_items)
+        db.add(
+            UsageLog(
+                user_id=user_id,
+                provider="apify",
+                operation="people_search",
+                items_pulled=len(raw_items),
+            )
+        )
+
+        ctx.update_progress(80, "deduplicating_and_saving")
+        excluded_urls = get_excluded_urls(db, user_id, profile_id, run.id)
+        seen_urls: set[str] = set()
+        saved_leads: list[Lead] = []
+        for item in raw_items:
+            url = _normalize(str(item.get("url") or item.get("linkedin_url") or ""))
+            if url and (url in excluded_urls or url in seen_urls):
+                continue
+            if url:
+                seen_urls.add(url)
+
+            company_name = str(item.get("company") or "Unknown")
+            company = _get_or_create_company(db, user_id, company_name)
+            lead = Lead(
+                run_id=run.id,
+                company_id=company.id,
+                name=str(item.get("name") or item.get("title") or "Unknown")[:120],
+                role=str(item.get("role") or "")[:150],
+                linkedin_url=str(item.get("url") or item.get("linkedin_url") or "")[:500],
+            )
+            db.add(lead)
+            db.flush()
+            saved_leads.append(lead)
+
+        if saved_leads:
+            ctx.update_progress(90, "scoring_leads")
+            score_leads_in_batches(db, user_id, profile, saved_leads)
+
+        run.status = "succeeded"
         db.commit()
-
-        try:
-            ctx.update_progress(20, "planning_search")
-            plan = call_deepseek_json(
-                "Generate 2-3 concise Google/LinkedIn search queries to find target buyers. "
-                "Return JSON with key: queries (list of strings).",
-                f"Company: {profile.company_name}\nProduct: {profile.product_description}\n"
-                f"Target roles: {profile.target_roles}",
-            )
-            queries = [str(q) for q in plan.get("queries", [])][:3] or [
-                f"site:linkedin.com/in {r}" for r in profile.target_roles[:2]
-            ]
-            db.add(
-                UsageLog(
-                    user_id=user_id,
-                    provider="ai",
-                    operation="search_plan",
-                    items_pulled=len(queries),
-                )
-            )
-
-            ctx.update_progress(50, "discovering_leads")
-            raw_items = search_people_apify(queries, max_items=max_items)
-            db.add(
-                UsageLog(
-                    user_id=user_id,
-                    provider="apify",
-                    operation="people_search",
-                    items_pulled=len(raw_items),
-                )
-            )
-
-            ctx.update_progress(80, "deduplicating_and_saving")
-            seen_urls: set[str] = set()
-            saved_count = 0
-            for item in raw_items:
-                url = _normalize(str(item.get("url") or item.get("linkedin_url") or ""))
-                if url and url in seen_urls:
-                    continue
-                if url:
-                    seen_urls.add(url)
-
-                company_name = str(item.get("company") or "Unknown")
-                company = _get_or_create_company(db, user_id, company_name)
-                lead = Lead(
-                    run_id=run.id,
-                    company_id=company.id,
-                    name=str(item.get("name") or item.get("title") or "Unknown")[:120],
-                    role=str(item.get("role") or "")[:150],
-                    linkedin_url=str(item.get("url") or item.get("linkedin_url") or "")[:500],
-                )
-                db.add(lead)
-                saved_count += 1
-
-            run.status = "succeeded"
-            db.commit()
-            return {"run_id": run.id, "leads_saved": saved_count}
-        except Exception:
+        return {"run_id": run.id, "leads_saved": len(saved_leads)}
+    except Exception:
+        db.rollback()
+        run = db.get(SearchRun, run_id)
+        if run is not None:
             run.status = "failed"
             db.commit()
-            raise
+        raise
 
 
 job_runner.register("lead_search", run_lead_search)
