@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import App from "./App";
 import SignIn from "./pages/SignIn";
 import Overview from "./pages/Overview";
+import Prospects from "./pages/Prospects";
 
 export const router = createBrowserRouter([
   {
@@ -11,6 +12,7 @@ export const router = createBrowserRouter([
       { index: true, element: <SignIn /> },
       { path: "sign-in", element: <SignIn /> },
       { path: "overview", element: <Overview /> },
+      { path: "prospects", element: <Prospects /> },
     ],
   },
 ]);

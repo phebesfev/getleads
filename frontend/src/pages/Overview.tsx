@@ -53,6 +53,7 @@ export default function Overview() {
             <button
               key={item}
               type="button"
+              onClick={() => item === "Find prospects" && navigate("/prospects")}
               className={`h-9 rounded-md px-3 text-left text-[12px] ${
                 index === 0
                   ? "bg-[#dce8e5] font-semibold text-[#08706d]"

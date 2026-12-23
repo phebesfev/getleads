@@ -18,7 +18,7 @@ def _is_sqlite(url: str) -> bool:
 def create_db_engine(database_url: str | None = None) -> Engine:
     url = database_url or get_settings().database_url
     connect_args = {"check_same_thread": False} if _is_sqlite(url) else {}
-    engine = create_engine(url, connect_args=connect_args, future=True)
+    engine = create_engine(url, connect_args=connect_args, pool_pre_ping=True, future=True)
 
     if _is_sqlite(url):
         @event.listens_for(engine, "connect")
