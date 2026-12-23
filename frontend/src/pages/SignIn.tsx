@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 
 interface LoginResponse {
   access_token: string;
@@ -12,6 +13,7 @@ interface ApiErrorResponse {
 }
 
 export default function SignIn() {
+  const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,6 +65,7 @@ export default function SignIn() {
       const data = (await response.json()) as LoginResponse;
       localStorage.setItem("access_token", data.access_token);
       localStorage.setItem("token_type", data.token_type);
+      navigate("/overview", { replace: true });
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
