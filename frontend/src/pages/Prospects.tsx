@@ -1,109 +1,267 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import Sidebar from "../components/sidebar";
 
-const navItems = [
-  { label: "Overview", path: "/overview" },
-  { label: "Find prospects", path: "/prospects" },
-  { label: "Saved profiles", path: "/prospects" },
-  { label: "Prospect workspace", path: "/prospects" },
-  { label: "Reply tracker", path: "/prospects" },
-  { label: "Search history", path: "/prospects" },
-];
+interface CustomerProfile {
+  id: string;
+  company_name: string;
+  website_url: string;
+  summary: string;
+  product_description: string;
+  target_roles: string[];
+  value_proposition: string;
+  pain_points: string[];
+  is_reviewed: boolean;
+}
+
+interface DraftProfile {
+  company_name: string;
+  website_url: string;
+  summary: string;
+  product_description: string;
+  target_buyers: string[];
+  value_proposition: string;
+  pain_points: string[];
+}
+
+interface JobRead {
+  id: string;
+  status: "pending" | "running" | "succeeded" | "failed";
+  progress: number;
+  result: unknown;
+  error: string | null;
+}
 
 export default function Prospects() {
   const navigate = useNavigate();
-  const [step, setStep] = useState<1 | 3>(1);
-  const [website, setWebsite] = useState("");
+  const location = useLocation();
+  const routeState = location.state as { profile?: CustomerProfile; newProfile?: boolean } | null;
+  const selectedProfile = routeState?.profile;
+
+  const [step, setStep] = useState<1 | 2 | 3>(selectedProfile ? 3 : 1);
+  const [website, setWebsite] = useState(selectedProfile?.website_url || "");
   const [description, setDescription] = useState("");
   const [error, setError] = useState("We couldn't load that address. Check the link, or fill in the profile yourself.");
-  const [companyName, setCompanyName] = useState("AbyssiniaSoft");
+  const [companyName, setCompanyName] = useState(selectedProfile?.company_name || "AbyssiniaSoft");
   const [companySize, setCompanySize] = useState("10 to 200 staff");
   const [productDescription, setProductDescription] = useState(
-    "Inventory software for Ethiopian shops, with offline stock counts and branch reports.",
+    selectedProfile?.product_description || "Inventory software for Ethiopian shops, with offline stock counts and branch reports.",
   );
   const [searchName, setSearchName] = useState("Inventory software for retailers");
   const [language, setLanguage] = useState("English");
   const [maxPeople, setMaxPeople] = useState("20");
+  const [targetRoles, setTargetRoles] = useState(selectedProfile?.target_roles || ["Purchasing Manager", "Inventory Manager", "Operations Director"]);
+  const [summary, setSummary] = useState(selectedProfile?.summary || "");
+  const [valueProposition, setValueProposition] = useState(selectedProfile?.value_proposition || "");
+  const [painPoints, setPainPoints] = useState<string[]>(selectedProfile?.pain_points || []);
+  const [profileId, setProfileId] = useState<string | null>(selectedProfile?.id || null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
 
-  function logout() {
-    localStorage.removeItem("access_token");
-    localStorage.removeItem("token_type");
-    navigate("/sign-in", { replace: true });
+  function authHeaders(): HeadersInit {
+    const token = localStorage.getItem("access_token");
+    return {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function readApiError(response: Response, fallback: string) {
+    try {
+      const body = await response.json();
+      return body?.error?.message || body?.detail || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function pollJob(jobId: string): Promise<Record<string, unknown>> {
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      const response = await fetch(`/api/v1/jobs/${jobId}`, { headers: authHeaders() });
+      if (!response.ok) throw new Error(await readApiError(response, "Unable to check job progress."));
+
+      const job = (await response.json()) as JobRead;
+      if (job.status === "succeeded" && job.result) return job.result as Record<string, unknown>;
+      if (job.status === "failed") throw new Error(job.error || "The background job failed.");
+      await new Promise((resolve) => window.setTimeout(resolve, 750));
+    }
+    throw new Error("The background job is taking longer than expected.");
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!website.trim() && !description.trim()) {
-      setError("We couldn't load that address. Check the link, or fill in the profile yourself.");
+      setError("Enter a website URL or fill in the profile manually.");
       return;
     }
+
     setError("");
+    setStatusMessage("");
+
+    if (website.trim()) {
+      setStep(2);
+      setIsLoading(true);
+      try {
+        const response = await fetch("/api/v1/profiles/from-website", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({ url: website.trim() }),
+        });
+        if (!response.ok) throw new Error(await readApiError(response, "Unable to analyze this website."));
+
+        const job = (await response.json()) as JobRead;
+        const draft = (await pollJob(job.id)) as unknown as DraftProfile;
+        setCompanyName(draft.company_name || "");
+        setWebsite(draft.website_url || website);
+        setSummary(draft.summary || "");
+        setProductDescription(draft.product_description || description);
+        setTargetRoles(draft.target_buyers?.length ? draft.target_buyers : ["Purchasing Manager", "Inventory Manager"]);
+        setValueProposition(draft.value_proposition || "");
+        setPainPoints(draft.pain_points || []);
+        setProfileId(null);
+        setStep(3);
+      } catch (caughtError) {
+        setStep(1);
+        setError(caughtError instanceof Error ? caughtError.message : "Unable to generate your profile.");
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    setProductDescription(description);
+    setProfileId(null);
     setStep(3);
+  }
+
+  function profilePayload() {
+    return {
+      company_name: companyName.trim(),
+      website_url: website.trim(),
+      summary,
+      product_description: productDescription,
+      target_roles: targetRoles,
+      value_proposition: valueProposition,
+      pain_points: painPoints,
+    };
+  }
+
+  async function saveProfile(manageLoading = true): Promise<string | null> {
+    if (!companyName.trim()) {
+      setStatusMessage("Company name is required.");
+      return null;
+    }
+
+    if (manageLoading) {
+      setIsLoading(true);
+      setStatusMessage("");
+    }
+    try {
+      const response = await fetch(
+        profileId ? `/api/v1/profiles/${profileId}` : "/api/v1/profiles",
+        {
+          method: profileId ? "PATCH" : "POST",
+          headers: authHeaders(),
+          body: JSON.stringify(profilePayload()),
+        },
+      );
+      if (!response.ok) throw new Error(await readApiError(response, "Unable to save profile."));
+
+      const saved = (await response.json()) as CustomerProfile;
+      setProfileId(saved.id);
+      setStatusMessage(profileId ? "Profile updated." : "Profile saved.");
+      return saved.id;
+    } catch (caughtError) {
+      setStatusMessage(caughtError instanceof Error ? caughtError.message : "Unable to save profile.");
+      return null;
+    } finally {
+      if (manageLoading) {
+        setIsLoading(false);
+      }
+    }
+  }
+
+  async function findProspects() {
+    setIsSearching(true);
+    setStatusMessage("");
+
+    try {
+      if (!profileId) {
+        setStatusMessage("Save or select a profile before finding prospects.");
+        return;
+      }
+
+      const savedProfileId = profileId;
+
+      const searchLanguage = language.toLowerCase().startsWith("am") ? "am" : "en";
+      const response = await fetch("/api/v1/searches", {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          profile_id: savedProfileId,
+          max_items: Math.max(1, Math.min(100, Number(maxPeople) || 20)),
+          search_language: searchLanguage,
+        }),
+      });
+      if (!response.ok) throw new Error(await readApiError(response, "Unable to start prospect search."));
+
+      const searchJob = (await response.json()) as JobRead;
+      const result = await pollJob(searchJob.id);
+      const runId = String(result.run_id || "");
+      if (!runId) throw new Error("Search completed but no run ID was returned.");
+
+      const leadsResponse = await fetch(`/api/v1/searches/${runId}/leads`, { headers: authHeaders() });
+      if (!leadsResponse.ok) throw new Error(await readApiError(leadsResponse, "Unable to load prospects."));
+
+      const leads = (await leadsResponse.json()) as Array<{
+        id: string;
+        company_name: string;
+        name: string;
+        role: string;
+        linkedin_url: string;
+        fit_score: number | null;
+        fit_reason: string | null;
+      }>;
+      const storageKey = "getleads_search_history";
+      const previousHistory = JSON.parse(localStorage.getItem(storageKey) || "[]") as Array<Record<string, unknown>>;
+      localStorage.setItem(storageKey, JSON.stringify([
+        { runId, title: searchName, searchLanguage, createdAt: new Date().toISOString(), leads },
+        ...previousHistory,
+      ].slice(0, 20)));
+      setStatusMessage("Search finished. Opening search history...");
+      window.setTimeout(() => navigate("/history"), 900);
+    } catch (caughtError) {
+      setStatusMessage(caughtError instanceof Error ? caughtError.message : "Unable to find prospects.");
+    } finally {
+      setIsSearching(false);
+    }
   }
 
   const steps = (
     <div className="mb-5 flex items-center gap-2 text-[11px]">
-      <button
-        type="button"
-        onClick={() => setStep(1)}
-        className={`rounded-full border px-3 py-1.5 ${step === 1 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}
-      >
+      <span className={`rounded-full border px-3 py-1.5 ${step === 1 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
         1 Product or website
-      </button>
-      <span className="rounded-full border border-[#dfe4df] px-3 py-1.5 text-[#9b9e99]">
+      </span>
+      <span className={`rounded-full border px-3 py-1.5 ${step === 2 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
         2 Analyze
       </span>
-      <button
-        type="button"
-        onClick={() => setStep(3)}
-        className={`rounded-full border px-3 py-1.5 ${step === 3 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}
-      >
+      <span className={`rounded-full border px-3 py-1.5 ${step === 3 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
         3 Refine profile
-      </button>
+      </span>
     </div>
   );
 
   return (
     <main className="min-h-screen bg-[#F4F2EA] text-[#202a2d]">
-      <aside className="fixed inset-y-0 left-0 z-20 flex w-[210px] flex-col border-r border-[#e5e5de] bg-[#F4F2EA] px-7 py-8 max-lg:hidden">
-        <h1 className="mb-7 text-[15px] font-bold tracking-[-0.02em] text-[#20282a]">
-          GetLeads
-        </h1>
+      <Sidebar />
 
-        <nav className="flex flex-1 flex-col gap-1">
-          {navItems.map((item) => {
-            const active = item.label === "Find prospects";
-            return (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => navigate(item.path)}
-                className={`h-9 rounded-md px-3 text-left text-[13px] ${
-                  active
-                    ? "bg-[#dce8e5] font-semibold text-[#08706d]"
-                    : "text-[#969994]"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-[#e6e4dc] pt-4 text-[11px]">
-          <p className="mb-1 font-medium">Hana Tadesse</p>
-          <button type="button" onClick={logout} className="text-[#08706d] underline underline-offset-2">
-            Log out
-          </button>
-        </div>
-      </aside>
-
-      <section className="ml-[210px] max-lg:ml-0">
+      <section className="ml-[180px] max-lg:ml-0">
         <header className="flex h-16 items-center border-b border-[#e7e5de] bg-[#F4F2EA] px-6 lg:hidden">
           <h1 className="text-[15px] font-bold">GetLeads</h1>
         </header>
 
-        {step === 1 ? (
+        {step === 1 || step === 2 ? (
           <div className="mx-auto max-w-[760px] px-8 pt-[66px] max-md:px-5 max-md:pt-8">
             {steps}
 
@@ -132,8 +290,8 @@ export default function Prospects() {
                   />
                 </div>
 
-                <button type="submit" className="h-11 rounded-md bg-[#08706d] px-4 text-[12px] font-semibold text-white shadow-sm">
-                  Find profile
+                <button type="submit" disabled={isLoading} className="h-11 rounded-md bg-[#08706d] px-4 text-[12px] font-semibold text-white shadow-sm disabled:opacity-70">
+                  {isLoading ? "Analyzing..." : "Find profile"}
                 </button>
               </div>
 
@@ -197,10 +355,23 @@ export default function Prospects() {
                 <div>
                   <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">Roles to contact</p>
                   <div className="flex flex-wrap gap-2 text-[9px]">
-                    {["Purchasing Manager", "Inventory Manager", "Operations Director"].map((role, index) => (
-                      <span key={role} className={`rounded-full border px-2 py-1 ${index === 0 || index === 1 ? "border-[#08706d] bg-[#edf5f2]" : "border-[#d7ddd9] bg-white"}`}>{role}</span>
+                    {targetRoles.map((role, index) => (
+                      <button
+                        key={`${role}-${index}`}
+                        type="button"
+                        onClick={() => setTargetRoles((roles) => roles.filter((item) => item !== role))}
+                        className={`rounded-full border px-2 py-1 ${index === 0 || index === 1 ? "border-[#08706d] bg-[#edf5f2]" : "border-[#d7ddd9] bg-white"}`}
+                      >
+                        {role} ×
+                      </button>
                     ))}
-                    <button type="button" className="rounded-full border border-transparent px-2 py-1 text-[#08706d]">+ Add role</button>
+                    <button
+                      type="button"
+                      onClick={() => setTargetRoles((roles) => roles.includes("Decision Maker") ? roles : [...roles, "Decision Maker"])}
+                      className="rounded-full border border-transparent px-2 py-1 text-[#08706d]"
+                    >
+                      + Add role
+                    </button>
                   </div>
                 </div>
                 <div />
@@ -249,9 +420,19 @@ export default function Prospects() {
             </section>
 
             <div className="flex gap-3">
-              <button type="button" className="h-11 rounded-md bg-[#08706d] px-5 text-[12px] font-semibold text-white">Find prospects</button>
-              <button type="button" className="h-11 rounded-md border border-[#dde4df] bg-[#fcfaf7] px-5 text-[12px] font-semibold text-[#343c3b]">Save profile</button>
+              <button type="button" onClick={() => void findProspects()} disabled={isLoading || isSearching} className="h-11 rounded-md bg-[#08706d] px-5 text-[12px] font-semibold text-white disabled:opacity-70">
+                {isSearching ? "Searching..." : "Find prospects"}
+              </button>
+              <button type="button" onClick={() => void saveProfile()} disabled={isLoading || isSearching} className="h-11 rounded-md border border-[#dde4df] bg-[#fcfaf7] px-5 text-[12px] font-semibold text-[#343c3b] disabled:opacity-70">
+                {isLoading ? "Saving..." : "Save profile"}
+              </button>
             </div>
+
+            {statusMessage && (
+              <p className="mt-4 rounded-md border border-[#dfe4df] bg-white px-4 py-3 text-[12px] text-[#343c3b]">
+                {statusMessage}
+              </p>
+            )}
           </div>
         )}
       </section>

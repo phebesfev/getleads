@@ -12,9 +12,16 @@ interface ApiErrorResponse {
   };
 }
 
+interface CurrentUserResponse {
+  full_name: string;
+  email: string;
+  role: "seller" | "admin";
+}
+
 export default function SignIn() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -31,6 +38,12 @@ export default function SignIn() {
     event.preventDefault();
     setError("");
     setSuccess("");
+
+    if (mode === "register" && !fullName.trim()) {
+      setError("Full name is required.");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -41,7 +54,11 @@ export default function SignIn() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify(
+            mode === "register"
+              ? { full_name: fullName.trim(), email, password }
+              : { email, password },
+          ),
         },
       );
 
@@ -65,7 +82,23 @@ export default function SignIn() {
       const data = (await response.json()) as LoginResponse;
       localStorage.setItem("access_token", data.access_token);
       localStorage.setItem("token_type", data.token_type);
-      navigate("/overview", { replace: true });
+
+      try {
+        const meResponse = await fetch("/api/v1/auth/me", {
+          headers: { Authorization: `Bearer ${data.access_token}` },
+        });
+        if (meResponse.ok) {
+          const currentUser = (await meResponse.json()) as CurrentUserResponse;
+          localStorage.setItem("full_name", currentUser.full_name);
+          localStorage.setItem("email", currentUser.email);
+          localStorage.setItem("role", currentUser.role);
+        }
+      } catch {
+        // Navigation can continue if the profile request is temporarily unavailable.
+      }
+
+      const role = localStorage.getItem("role");
+      navigate(role === "admin" ? "/admin" : "/overview", { replace: true });
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
@@ -121,6 +154,27 @@ export default function SignIn() {
         </div>
 
         <form onSubmit={handleSubmit}>
+          {mode === "register" && (
+            <>
+              <label
+                className="mb-2 block text-[10px] font-bold uppercase tracking-[0.02em] text-[#6f7776]"
+                htmlFor="fullName"
+              >
+                Full name
+              </label>
+              <input
+                id="fullName"
+                type="text"
+                autoComplete="name"
+                required
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                placeholder="Hana Tadesse"
+                className="mb-4 h-12 w-full rounded-md border border-[#dde4e2] bg-white px-4 text-[13px] text-[#202a2d] outline-none focus:border-[#1f776d]"
+              />
+            </>
+          )}
+
           <label
             className="mb-2 block text-[10px] font-bold uppercase tracking-[0.02em] text-[#6f7776]"
             htmlFor="email"
@@ -176,7 +230,7 @@ export default function SignIn() {
               <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-[#dcebe8] text-[9px] font-bold text-[#08706d]">
                 ✓
               </span>
-              <p className="text-[10px] font-medium leading-[1.65] text-[#252a2a]">
+              <p className="text-[10px] font-medium leading-[1.65] text-[#252a2d]">
                 {success}
               </p>
             </div>
