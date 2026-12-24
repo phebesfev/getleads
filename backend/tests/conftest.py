@@ -25,7 +25,6 @@ def client(
     monkeypatch.setattr("app.api.v1.jobs.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.api.v1.profiles.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.api.v1.searches.SessionLocal", db_session_factory)
-    monkeypatch.setattr("app.services.lead_search.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.main.SessionLocal", db_session_factory)
 
     app = create_app()

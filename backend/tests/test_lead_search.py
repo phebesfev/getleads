@@ -63,6 +63,10 @@ def test_lead_search_offline_fixture_deduplicates_and_logs_usage(
         lambda _sys, _usr: {"queries": ["site:linkedin.com/in VP Sales SaaS"]},
     )
     monkeypatch.setattr(
+        "app.services.lead_scoring.call_deepseek_json",
+        lambda _sys, _usr: {"scores": []},
+    )
+    monkeypatch.setattr(
         "app.services.lead_search.search_people_apify",
         lambda _queries, max_items=20: [
             {
@@ -96,7 +100,7 @@ def test_lead_search_offline_fixture_deduplicates_and_logs_usage(
     run_id = job["payload"]["run_id"]
 
     job_status = client.get(f"/api/v1/jobs/{job['id']}").json()
-    assert job_status["status"] == JobStatus.SUCCEEDED.value
+    assert job_status["status"] == JobStatus.SUCCEEDED.value, job_status.get("error")
     assert job_status["result"]["leads_saved"] == 2
 
     leads_resp = client.get(
@@ -111,4 +115,4 @@ def test_lead_search_offline_fixture_deduplicates_and_logs_usage(
 
     with db_session_factory() as db:
         usage_rows = list(db.query(UsageLog).all())
-        assert len(usage_rows) == 2
+        assert len(usage_rows) == 3

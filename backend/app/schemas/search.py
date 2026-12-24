@@ -21,6 +21,9 @@ class LeadRead(BaseModel):
     linkedin_url: str
     fit_score: float | None = None
     fit_reason: str | None = None
+    factors: dict[str, int] = Field(default_factory=dict)
+    claims: list[dict[str, str]] = Field(default_factory=list)
+    unknowns: list[str] = Field(default_factory=list)
 
 
 class SearchRunRead(BaseModel):

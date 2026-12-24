@@ -13,7 +13,7 @@ def search_people_apify(queries: list[str], max_items: int = 20) -> list[dict[st
         raise AppError("missing_api_key", "APIFY_API_TOKEN is not configured", status_code=503)
 
     try:
-        with httpx.Client(timeout=60.0) as client:
+        with httpx.Client(timeout=120.0) as client:
             resp = client.post(
                 "https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
                 params={"token": settings.apify_api_token, "limit": max_items},

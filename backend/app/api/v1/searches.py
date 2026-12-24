@@ -7,7 +7,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
 from app.models.customer_profile import CustomerProfile
 from app.models.job import Job
-from app.models.search import Company, Lead, SearchRun
+from app.models.search import Company, Lead, LeadEvidence, SearchRun
 from app.models.user import User
 from app.repositories.base import BaseRepository
 from app.schemas.job import JobRead
@@ -90,8 +90,9 @@ def list_search_leads(
         raise NotFoundError(f"SearchRun '{run_id}' not found")
 
     stmt = (
-        select(Lead, Company.name)
+        select(Lead, Company.name, LeadEvidence)
         .join(Company, Lead.company_id == Company.id)
+        .outerjoin(LeadEvidence, LeadEvidence.lead_id == Lead.id)
         .where(Lead.run_id == run.id)
     )
     rows = db.execute(stmt).all()
@@ -106,6 +107,9 @@ def list_search_leads(
             linkedin_url=lead.linkedin_url,
             fit_score=float(lead.fit_score) if lead.fit_score is not None else None,
             fit_reason=lead.fit_reason,
+            factors=evidence.factors if evidence else {},
+            claims=evidence.claims if evidence else [],
+            unknowns=evidence.unknowns if evidence else [],
         )
-        for lead, company_name in rows
+        for lead, company_name, evidence in rows
     ]
