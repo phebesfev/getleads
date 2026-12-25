@@ -1,37 +1,33 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import health, jobs
-from app.core.config import get_settings
-from app.core.database import SessionLocal
-from app.core.errors import register_exception_handlers
-from app.services.job_runner import job_runner
+from app.config import get_settings
+from app.routers import health, sales
 
+logging.basicConfig(level=logging.INFO)
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    with SessionLocal() as db:
-        job_runner.recover_stale_jobs(db)
-    yield
+settings = get_settings()
 
+app = FastAPI(
+    title="GetLeads",
+    description="Sales prospecting with DeepSeek + Apify",
+    version="2.0.0",
+)
 
-def create_app() -> FastAPI:
-    settings = get_settings()
-    app = FastAPI(
-        title=settings.app_name,
-        version="0.1.0",
-        debug=settings.debug,
-        lifespan=lifespan,
-    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-    register_exception_handlers(app)
-
-    app.include_router(health.router)
-    app.include_router(jobs.router, prefix=settings.api_v1_prefix)
-
-    return app
+app.include_router(health.router)
+app.include_router(sales.router)
 
 
-app = create_app()
+@app.get("/")
+def root():
+    return {"app": "GetLeads", "docs": "/docs"}
