@@ -1,15 +1,18 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.connectors.smtp import send_email_smtp
+from app.core.crypto import decrypt_secret
 from app.core.database import get_db
 from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
 from app.models.customer_profile import CustomerProfile
 from app.models.outreach import Contact, Message
 from app.models.search import Lead, SearchRun
+from app.models.settings import UserSettings
 from app.models.user import User
 from app.repositories.base import BaseRepository
 from app.schemas.outreach import (
@@ -187,6 +190,66 @@ def approve_message(
     msg.approved_version = msg.version
     msg.approved_at = datetime.now(UTC)
     msg.status = "approved"
+    db.commit()
+    db.refresh(msg)
+    return msg
+
+
+@router.post("/{contact_id}/messages/{message_id}/send", response_model=MessageRead)
+def send_message(
+    contact_id: str,
+    message_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Message:
+    repo = BaseRepository(db, Contact, current_user.id)
+    contact = repo.get_by_id(contact_id)
+    if contact is None:
+        raise NotFoundError(f"Contact '{contact_id}' not found")
+    if not contact.contact_address:
+        raise AppError("missing_address", "Contact has no email address", status_code=400)
+
+    msg = db.scalar(
+        select(Message).where(Message.id == message_id, Message.contact_id == contact.id)
+    )
+    if msg is None:
+        raise NotFoundError(f"Message '{message_id}' not found")
+    if msg.status == "sent":
+        raise AppError("already_sent", "Message has already been sent", status_code=409)
+    if not msg.is_approved or msg.approved_version != msg.version:
+        raise AppError(
+            "not_approved",
+            "Message must be approved at its current version before sending (BR-01)",
+            status_code=400,
+        )
+
+    user_settings = db.get(UserSettings, current_user.id)
+    if user_settings is None or not user_settings.smtp_host or not user_settings.sender_email:
+        raise AppError("mailbox_not_configured", "Configure SMTP settings first", status_code=400)
+
+    try:
+        send_email_smtp(
+            host=user_settings.smtp_host,
+            port=user_settings.smtp_port,
+            username=user_settings.smtp_username,
+            password=decrypt_secret(user_settings.smtp_password_encrypted),
+            use_tls=user_settings.smtp_use_tls,
+            from_name=user_settings.sender_name,
+            from_email=user_settings.sender_email,
+            to_email=contact.contact_address,
+            subject=msg.subject,
+            body=msg.body,
+        )
+    except Exception:
+        msg.status = "failed"
+        db.commit()
+        raise
+
+    now = datetime.now(UTC)
+    msg.status = "sent"
+    msg.sent_at = now
+    contact.status = "sent"
+    contact.follow_up_at = now + timedelta(days=user_settings.follow_up_days)
     db.commit()
     db.refresh(msg)
     return msg
