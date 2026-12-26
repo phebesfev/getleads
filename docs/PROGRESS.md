@@ -33,6 +33,15 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Discovery pipeline**: Added Apify connector, AI search planner, `lead_search` job handler (deduplicates by `linkedin_url`, groups by `Company`, logs paid calls to `usage`).
 - **Endpoints & tests**: Added `POST /api/v1/searches` (enforces `is_reviewed` per BR-08), `GET /api/v1/searches/{run_id}`, `GET /api/v1/searches/{run_id}/leads`, and offline fixture tests.
 
+### 6. Exclusion & Evidence-Based Scoring (Features 8 and 9)
+- **Models & migration**: Added `do_not_contact` and `evidence` tables.
+- **Exclusion**: Skips leads on `do_not_contact` or already seen in earlier searches for the same profile.
+- **Batch scoring**: Scores leads in batches of 10 using 5 capped factors (`0–20` each, `0–100` total), source-backed claims, and `unknowns`.
+
+### 7. Contacts & Message Drafting (Sending Slice)
+- **Models & migration**: Added `contacts` and `messages` tables (with `BR-01` approval version/timestamp fields).
+- **Drafting & approval**: Added `message_drafter.py` (AI drafting + usage logging + banned-phrase guard) and `/api/v1/contacts` endpoints (create, list, update, draft, edit, approve with automatic approval reset on edit).
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)

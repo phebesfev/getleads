@@ -10,14 +10,15 @@ from app.core.errors import AppError
 def call_deepseek_json(system_prompt: str, user_content: str) -> dict[str, Any]:
     """Call DeepSeek chat completions and return parsed JSON."""
     settings = get_settings()
-    if not settings.deepseek_api_key.strip():
+    api_key = settings.deepseek_api_key.strip()
+    if not api_key:
         raise AppError("missing_api_key", "DEEPSEEK_API_KEY is not configured", status_code=503)
 
     try:
         with httpx.Client(timeout=30.0) as client:
             resp = client.post(
                 f"{settings.ai_base_url.rstrip('/')}/chat/completions",
-                headers={"Authorization": f"Bearer {settings.deepseek_api_key}"},
+                headers={"Authorization": f"Bearer {api_key}"},
                 json={
                     "model": settings.ai_model,
                     "messages": [
