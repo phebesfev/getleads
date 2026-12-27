@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     apify_api_token: str = ""
     deepseek_api_key: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
     openai_api_key: str = ""
     ai_base_url: str = "https://api.deepseek.com"
     ai_model: str = "deepseek-chat"

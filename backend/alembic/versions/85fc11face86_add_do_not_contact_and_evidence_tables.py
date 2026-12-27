@@ -5,17 +5,17 @@ Revises: d1e7c2408b57
 Create Date: 2026-12-24 00:30:02.501262
 
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
 
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = '85fc11face86'
-down_revision: Union[str, Sequence[str], None] = 'd1e7c2408b57'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = 'd1e7c2408b57'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
@@ -30,7 +30,9 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('do_not_contact', schema=None) as batch_op:
-        batch_op.create_index(batch_op.f('ix_do_not_contact_contact_address'), ['contact_address'], unique=False)
+        batch_op.create_index(
+            batch_op.f('ix_do_not_contact_contact_address'), ['contact_address'], unique=False
+        )
         batch_op.create_index(batch_op.f('ix_do_not_contact_user_id'), ['user_id'], unique=False)
 
     op.create_table('evidence',
