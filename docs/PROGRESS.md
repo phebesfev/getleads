@@ -55,6 +55,10 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Automatic status updates**: Promotes `sent`/`waiting` contacts to `follow_up_due` when `follow_up_at` passes and `follow_up_count < max_follow_ups`.
 - **Today endpoint**: Added `GET /api/v1/today` returning `replies_to_answer`, `follow_ups_due`, and `best_next_leads` (uncontacted leads sorted by `fit_score`).
 
+### 11. Follow-up Drafts (Feature 18)
+- **Follow-up drafting**: Added `draft_follow_up_message` and `POST /api/v1/contacts/{contact_id}/follow-up` (drafts based on earlier sent message, never auto-sent).
+- **`BR-02` enforcement**: Blocks follow-ups after a reply or once `follow_up_count >= max_follow_ups`, and increments `follow_up_count` when a follow-up is sent.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)

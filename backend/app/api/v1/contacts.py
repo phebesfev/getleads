@@ -10,7 +10,7 @@ from app.core.database import get_db
 from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
 from app.models.customer_profile import CustomerProfile
-from app.models.outreach import Contact, Message
+from app.models.outreach import Contact, Message, Reply
 from app.models.search import Lead, SearchRun
 from app.models.settings import UserSettings
 from app.models.user import User
@@ -23,7 +23,7 @@ from app.schemas.outreach import (
     MessageRead,
     MessageUpdate,
 )
-from app.services.message_drafter import draft_outreach_message
+from app.services.message_drafter import draft_follow_up_message, draft_outreach_message
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
 
@@ -245,11 +245,95 @@ def send_message(
         db.commit()
         raise
 
+    prior_sent = db.scalar(
+    select(Message).where(Message.contact_id == contact.id, Message.status == "sent")
+)
+    if prior_sent is not None:
+        contact.follow_up_count += 1
+
     now = datetime.now(UTC)
     msg.status = "sent"
     msg.sent_at = now
     contact.status = "sent"
     contact.follow_up_at = now + timedelta(days=user_settings.follow_up_days)
+    db.commit()
+    db.refresh(msg)
+    return msg
+
+
+@router.post(
+    "/{contact_id}/follow-up",
+    response_model=MessageRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_follow_up_draft(
+    contact_id: str,
+    body: MessageDraftRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Message:
+    repo = BaseRepository(db, Contact, current_user.id)
+    contact = repo.get_by_id(contact_id)
+    if contact is None:
+        raise NotFoundError(f"Contact '{contact_id}' not found")
+
+    has_reply = (
+        contact.status == "replied"
+        or db.scalar(select(Reply).where(Reply.contact_id == contact.id)) is not None
+    )
+    if has_reply:
+        raise AppError(
+            "reply_already_received",
+            "Cannot draft follow-up after a reply (BR-02)",
+            status_code=400,
+        )
+
+    user_settings = db.get(UserSettings, current_user.id)
+    max_follow_ups = user_settings.max_follow_ups if user_settings else 3
+    if contact.follow_up_count >= max_follow_ups:
+        raise AppError(
+            "max_follow_ups_reached",
+            "Maximum follow-up limit reached (BR-02)",
+            status_code=400,
+        )
+
+    previous_msg = db.scalar(
+        select(Message)
+        .where(Message.contact_id == contact.id, Message.status == "sent")
+        .order_by(Message.sent_at.desc())
+    )
+    if previous_msg is None:
+        raise AppError(
+            "no_prior_message",
+            "Send an initial message before drafting a follow-up",
+            status_code=400,
+        )
+
+    lead = db.get(Lead, contact.lead_id)
+    run = db.get(SearchRun, lead.run_id) if lead else None
+    profile = db.get(CustomerProfile, run.profile_id) if run else None
+    if lead is None or profile is None:
+        raise NotFoundError("Lead or profile not found")
+
+    subject, text = draft_follow_up_message(
+        db,
+        current_user.id,
+        profile,
+        lead,
+        previous_msg.subject,
+        previous_msg.body,
+        contact.follow_up_count + 1,
+        body.channel,
+        body.language,
+    )
+    msg = Message(
+        contact_id=contact.id,
+        channel=body.channel,
+        language=body.language,
+        subject=subject,
+        body=text,
+    )
+    db.add(msg)
     db.commit()
     db.refresh(msg)
     return msg

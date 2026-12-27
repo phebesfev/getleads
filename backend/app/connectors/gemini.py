@@ -20,18 +20,24 @@ def call_gemini_json(system_prompt: str, user_content: str) -> dict[str, Any]:
     )
     try:
         with httpx.Client(timeout=30.0) as client:
-            resp = client.post(
-                url,
-                headers={"x-goog-api-key": api_key},
-                json={
-                    "system_instruction": {"parts": [{"text": system_prompt}]},
-                    "contents": [{"role": "user", "parts": [{"text": user_content}]}],
-                    "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "temperature": 0.2,
-                    },
-                },
-            )
+            for attempt in range(2):
+                try:
+                    resp = client.post(
+                        url,
+                        headers={"x-goog-api-key": api_key},
+                        json={
+                            "system_instruction": {"parts": [{"text": system_prompt}]},
+                            "contents": [{"role": "user", "parts": [{"text": user_content}]}],
+                            "generationConfig": {
+                                "responseMimeType": "application/json",
+                                "temperature": 0.2,
+                            },
+                        },
+                    )
+                    break
+                except httpx.TransportError:
+                    if attempt == 1:
+                        raise
             resp.raise_for_status()
             content = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
             return dict(json.loads(content))
