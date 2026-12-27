@@ -54,3 +54,28 @@ class MessageRead(BaseModel):
     status: str
     sent_at: datetime | None
     created_at: datetime
+
+
+class ReplyCreate(BaseModel):
+    contact_id: str
+    reply_text: str = Field(..., min_length=1)
+    channel: str = Field(default="linkedin", pattern="^(email|linkedin|sms|phone)$")
+    asks_to_stop: bool = False
+
+
+class ReplyRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    contact_id: str
+    reply_text: str
+    channel: str
+    outcome: str | None
+    asks_to_stop: bool
+    external_message_id: str | None
+    received_at: datetime
+
+
+class ReplySyncResult(BaseModel):
+    synced: int
+    skipped_duplicates: int

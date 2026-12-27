@@ -55,3 +55,24 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+class Reply(Base):
+    __tablename__ = "replies"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    contact_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("contacts.id"), nullable=False, index=True
+    )
+    reply_text: Mapped[str] = mapped_column(Text, nullable=False)
+    channel: Mapped[str] = mapped_column(String(10), nullable=False, default="email")
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    asks_to_stop: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    external_message_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, index=True
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
