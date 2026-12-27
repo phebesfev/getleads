@@ -51,6 +51,10 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **`replies` table**: Added `Reply` model + Alembic migration (`reply_text`, `channel`, `outcome`, `asks_to_stop`, `external_message_id`, `received_at`).
 - **IMAP sync & manual paste**: Added `imap.py` connector and `POST /api/v1/replies`, `GET /api/v1/replies`, and `POST /api/v1/replies/sync` (deduped by `external_message_id`, cancels pending follow-ups per `BR-03`).
 
+### 10. Statuses & Today Screen (Feature 16)
+- **Automatic status updates**: Promotes `sent`/`waiting` contacts to `follow_up_due` when `follow_up_at` passes and `follow_up_count < max_follow_ups`.
+- **Today endpoint**: Added `GET /api/v1/today` returning `replies_to_answer`, `follow_ups_due`, and `best_next_leads` (uncontacted leads sorted by `fit_score`).
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)

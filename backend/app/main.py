@@ -12,6 +12,7 @@ from app.api.v1 import (
     profiles,
     replies,
     searches,
+    today,
 )
 from app.api.v1 import settings as settings_router
 from app.core.config import get_settings
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
     app.include_router(contacts.router, prefix=settings.api_v1_prefix)
     app.include_router(settings_router.router, prefix=settings.api_v1_prefix)
     app.include_router(replies.router, prefix=settings.api_v1_prefix)
+    app.include_router(today.router, prefix=settings.api_v1_prefix)
 
     return app
 
