@@ -51,8 +51,8 @@ class Lead(Base):
     id: Mapped[str] = mapped_column(
         String(36), primary_key=True, default=lambda: str(uuid.uuid4())
     )
-    run_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("search_runs.id"), nullable=False, index=True
+    run_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("search_runs.id"), nullable=True, index=True
     )
     company_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("companies.id"), nullable=False, index=True

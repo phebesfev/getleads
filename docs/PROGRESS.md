@@ -63,6 +63,10 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **`insights` table & service**: Added `Insight` model + Alembic migration (`category`, `channel`, `observation`, `outcome`, optional `reply_id`).
 - **Extraction & retrieval**: Added `POST /api/v1/insights/from-reply/{reply_id}`, `POST/GET/DELETE /api/v1/insights` (with SQL filters by `category`, `channel`, `outcome`), and fed relevant past insights into `message_drafter.py`.
 
+### 14. History & CSV Export (Feature 22)
+- **Search history & `BR-15` delete**: Made `leads.run_id` nullable and added `GET /api/v1/searches` and `DELETE /api/v1/searches/{run_id}` (deletes uncontacted leads & evidence while keeping contacted leads and contacts).
+- **CSV export**: Added `GET /api/v1/searches/{run_id}/export` and `GET /api/v1/contacts/export`.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)
