@@ -1,5 +1,8 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, status
-from sqlalchemy import select
+import csv
+import io
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
@@ -7,6 +10,7 @@ from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
 from app.models.customer_profile import CustomerProfile
 from app.models.job import Job
+from app.models.outreach import Contact
 from app.models.search import Company, Lead, LeadEvidence, SearchRun
 from app.models.user import User
 from app.repositories.base import BaseRepository
@@ -113,3 +117,93 @@ def list_search_leads(
         )
         for lead, company_name, evidence in rows
     ]
+
+
+@router.get("", response_model=list[SearchRunRead])
+def list_search_runs(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[SearchRun]:
+    stmt = (
+        select(SearchRun)
+        .where(SearchRun.user_id == current_user.id)
+        .order_by(SearchRun.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt))
+
+
+@router.delete("/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_search_run(
+    run_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    repo = BaseRepository(db, SearchRun, current_user.id)
+    run = repo.get_by_id(run_id)
+    if run is None:
+        raise NotFoundError(f"SearchRun '{run_id}' not found")
+
+    leads = list(db.scalars(select(Lead).where(Lead.run_id == run.id)))
+    lead_ids = [lead.id for lead in leads]
+    contacted_ids = set(
+        db.scalars(select(Contact.lead_id).where(Contact.lead_id.in_(lead_ids)))
+    ) if lead_ids else set()
+
+    for lead in leads:
+        if lead.id in contacted_ids:
+            # BR-15: keep contacted leads (and their contacts)
+            lead.run_id = None
+        else:
+            db.execute(delete(LeadEvidence).where(LeadEvidence.lead_id == lead.id))
+            db.delete(lead)
+
+    db.flush()
+    db.delete(run)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{run_id}/export")
+def export_search_leads_csv(
+    run_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    repo = BaseRepository(db, SearchRun, current_user.id)
+    run = repo.get_by_id(run_id)
+    if run is None:
+        raise NotFoundError(f"SearchRun '{run_id}' not found")
+
+    rows = db.execute(
+        select(Lead, Company.name)
+        .join(Company, Lead.company_id == Company.id)
+        .where(Lead.run_id == run.id)
+    ).all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["lead_id", "name", "role", "company", "linkedin_url", "fit_score", "fit_reason"]
+    )
+    for lead, company_name in rows:
+        writer.writerow(
+            [
+                lead.id,
+                lead.name,
+                lead.role,
+                company_name,
+                lead.linkedin_url,
+                "" if lead.fit_score is None else float(lead.fit_score),
+                lead.fit_reason or "",
+            ]
+        )
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="leads-{run.id}.csv"'},
+    )

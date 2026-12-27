@@ -1,6 +1,8 @@
+import csv
+import io
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -337,3 +339,53 @@ def create_follow_up_draft(
     db.commit()
     db.refresh(msg)
     return msg
+
+
+
+@router.get("/export")
+def export_contacts_csv(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    rows = db.execute(
+        select(Contact, Lead.name)
+        .join(Lead, Contact.lead_id == Lead.id)
+        .where(Contact.user_id == current_user.id)
+        .order_by(Contact.created_at.desc())
+    ).all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "contact_id",
+            "lead_id",
+            "lead_name",
+            "contact_address",
+            "channel",
+            "status",
+            "follow_up_count",
+            "follow_up_at",
+            "created_at",
+        ]
+    )
+    for contact, lead_name in rows:
+        writer.writerow(
+            [
+                contact.id,
+                contact.lead_id,
+                lead_name,
+                contact.contact_address,
+                contact.channel,
+                contact.status,
+                contact.follow_up_count,
+                contact.follow_up_at.isoformat() if contact.follow_up_at else "",
+                contact.created_at.isoformat(),
+            ]
+        )
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="contacts.csv"'},
+    )

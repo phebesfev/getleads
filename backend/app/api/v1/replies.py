@@ -8,18 +8,10 @@ from app.core.database import get_db
 from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
 from app.models.outreach import Contact, Reply
-from app.models.search import DoNotContact
 from app.models.settings import UserSettings
 from app.models.user import User
 from app.repositories.base import BaseRepository
-from app.schemas.outreach import (
-    ReplyClassifySuggestion,
-    ReplyConfirmRequest,
-    ReplyCreate,
-    ReplyRead,
-    ReplySyncResult,
-)
-from app.services.reply_classifier import suggest_reply_outcome
+from app.schemas.outreach import ReplyCreate, ReplyRead, ReplySyncResult
 
 router = APIRouter(prefix="/replies", tags=["replies"])
 
@@ -143,60 +135,3 @@ def sync_replies(
 
     db.commit()
     return ReplySyncResult(synced=synced, skipped_duplicates=skipped)
-
-def _get_owned_reply(db: Session, reply_id: str, user_id: str) -> tuple[Reply, Contact]:
-    row = db.execute(
-        select(Reply, Contact)
-        .join(Contact, Reply.contact_id == Contact.id)
-        .where(Reply.id == reply_id, Contact.user_id == user_id)
-    ).first()
-    if row is None:
-        raise NotFoundError(f"Reply '{reply_id}' not found")
-    return row[0], row[1]
-
-
-@router.post("/{reply_id}/suggest", response_model=ReplyClassifySuggestion)
-def suggest_reply_classification(
-    reply_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> ReplyClassifySuggestion:
-    reply, _ = _get_owned_reply(db, reply_id, current_user.id)
-    outcome, reason = suggest_reply_outcome(db, current_user.id, reply.reply_text)
-    return ReplyClassifySuggestion(suggested_outcome=outcome, reason=reason)
-
-
-@router.post("/{reply_id}/confirm", response_model=ReplyRead)
-def confirm_reply_classification(
-    reply_id: str,
-    body: ReplyConfirmRequest,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-) -> Reply:
-    reply, contact = _get_owned_reply(db, reply_id, current_user.id)
-    reply.outcome = body.outcome
-
-    if body.outcome == "unsubscribe":
-        reply.asks_to_stop = True
-        contact.status = "do_not_contact"
-        contact.follow_up_at = None
-        addr = contact.contact_address.strip().lower()
-        if addr:
-            exists = db.scalar(
-                select(DoNotContact).where(
-                    DoNotContact.user_id == current_user.id,
-                    func.lower(DoNotContact.contact_address) == addr,
-                )
-            )
-            if exists is None:
-                db.add(
-                    DoNotContact(
-                        user_id=current_user.id,
-                        contact_address=contact.contact_address.strip(),
-                        reason="Unsubscribed via reply",
-                    )
-                )
-
-    db.commit()
-    db.refresh(reply)
-    return reply

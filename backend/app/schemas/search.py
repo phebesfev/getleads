@@ -13,7 +13,7 @@ class LeadRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    run_id: str
+    run_id: str | None
     company_id: str
     company_name: str = ""
     name: str
