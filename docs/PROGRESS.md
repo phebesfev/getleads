@@ -42,6 +42,15 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Models & migration**: Added `contacts` and `messages` tables (with `BR-01` approval version/timestamp fields).
 - **Drafting & approval**: Added `message_drafter.py` (AI drafting + usage logging + banned-phrase guard) and `/api/v1/contacts` endpoints (create, list, update, draft, edit, approve with automatic approval reset on edit).
 
+### 8. SMTP Sending & Mailbox Settings (Sending Slice)
+- **Settings table & migration**: Added `settings` table (`interface_language`, `follow_up_days=5`, `max_follow_ups=3`, plus SMTP fields with encrypted password).
+- **Crypto & SMTP**: Added `crypto.py` (`Fernet` encryption derived from `SECRET_KEY`) and `smtp.py` connector.
+- **Endpoints & tests**: Added `GET/PUT /api/v1/settings` and `POST /api/v1/contacts/{contact_id}/messages/{message_id}/send` (re-checks `BR-01` approval version, prevents double-sends, sets `follow_up_at`).
+
+### 9. Replies (Feature 17)
+- **`replies` table**: Added `Reply` model + Alembic migration (`reply_text`, `channel`, `outcome`, `asks_to_stop`, `external_message_id`, `received_at`).
+- **IMAP sync & manual paste**: Added `imap.py` connector and `POST /api/v1/replies`, `GET /api/v1/replies`, and `POST /api/v1/replies/sync` (deduped by `external_message_id`, cancels pending follow-ups per `BR-03`).
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)
