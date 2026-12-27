@@ -59,6 +59,10 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Follow-up drafting**: Added `draft_follow_up_message` and `POST /api/v1/contacts/{contact_id}/follow-up` (drafts based on earlier sent message, never auto-sent).
 - **`BR-02` enforcement**: Blocks follow-ups after a reply or once `follow_up_count >= max_follow_ups`, and increments `follow_up_count` when a follow-up is sent.
 
+### 12. Suggested Reply Classification (Feature 20)
+- **AI suggestion**: Added `suggest_reply_outcome` and `POST /api/v1/replies/{reply_id}/suggest` (`interested`, `not_now`, `wrong_person`, `unsubscribe`).
+- **Seller confirmation & DNC**: Added `POST /api/v1/replies/{reply_id}/confirm`; confirming `unsubscribe` sets `asks_to_stop=True`, marks contact `do_not_contact`, and adds the address to `do_not_contact`.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)
