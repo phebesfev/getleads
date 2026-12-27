@@ -8,6 +8,7 @@ from app.api.v1 import (
     auth,
     contacts,
     health,
+    insights,
     jobs,
     profiles,
     replies,
@@ -49,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_router.router, prefix=settings.api_v1_prefix)
     app.include_router(replies.router, prefix=settings.api_v1_prefix)
     app.include_router(today.router, prefix=settings.api_v1_prefix)
+    app.include_router(insights.router, prefix=settings.api_v1_prefix)
 
     return app
 
