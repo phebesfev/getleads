@@ -1,0 +1,137 @@
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.connectors.imap import fetch_recent_replies_imap
+from app.core.crypto import decrypt_secret
+from app.core.database import get_db
+from app.core.errors import AppError, NotFoundError
+from app.core.security import get_current_user
+from app.models.outreach import Contact, Reply
+from app.models.settings import UserSettings
+from app.models.user import User
+from app.repositories.base import BaseRepository
+from app.schemas.outreach import ReplyCreate, ReplyRead, ReplySyncResult
+
+router = APIRouter(prefix="/replies", tags=["replies"])
+
+
+def _record_reply(
+    db: Session,
+    contact: Contact,
+    *,
+    reply_text: str,
+    channel: str,
+    asks_to_stop: bool = False,
+    external_message_id: str | None = None,
+) -> Reply:
+    reply = Reply(
+        contact_id=contact.id,
+        reply_text=reply_text.strip(),
+        channel=channel,
+        asks_to_stop=asks_to_stop,
+        external_message_id=external_message_id,
+    )
+    db.add(reply)
+    # BR-03: a recorded reply cancels pending follow-ups
+    contact.status = "replied"
+    contact.follow_up_at = None
+    return reply
+
+
+@router.post("", response_model=ReplyRead, status_code=status.HTTP_201_CREATED)
+def create_reply(
+    body: ReplyCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Reply:
+    repo = BaseRepository(db, Contact, current_user.id)
+    contact = repo.get_by_id(body.contact_id)
+    if contact is None:
+        raise NotFoundError(f"Contact '{body.contact_id}' not found")
+
+    reply = _record_reply(
+        db,
+        contact,
+        reply_text=body.reply_text,
+        channel=body.channel,
+        asks_to_stop=body.asks_to_stop,
+    )
+    db.commit()
+    db.refresh(reply)
+    return reply
+
+
+@router.get("", response_model=list[ReplyRead])
+def list_replies(
+    contact_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Reply]:
+    stmt = (
+        select(Reply)
+        .join(Contact, Reply.contact_id == Contact.id)
+        .where(Contact.user_id == current_user.id)
+        .order_by(Reply.received_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    if contact_id is not None:
+        stmt = stmt.where(Reply.contact_id == contact_id)
+    return list(db.scalars(stmt))
+
+
+@router.post("/sync", response_model=ReplySyncResult)
+def sync_replies(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ReplySyncResult:
+    user_settings = db.get(UserSettings, current_user.id)
+    if user_settings is None or not user_settings.smtp_host or not user_settings.smtp_username:
+        raise AppError("mailbox_not_configured", "Mailbox settings are incomplete", status_code=400)
+
+    imap_host = user_settings.smtp_host.replace("smtp.", "imap.", 1)
+    password = decrypt_secret(user_settings.smtp_password_encrypted)
+    items = fetch_recent_replies_imap(
+        host=imap_host,
+        username=user_settings.smtp_username,
+        password=password,
+    )
+
+    synced = 0
+    skipped = 0
+    for item in items:
+        contact = db.scalar(
+            select(Contact).where(
+                Contact.user_id == current_user.id,
+                func.lower(Contact.contact_address) == item["from_email"],
+            )
+        )
+        if contact is None:
+            continue
+
+        ext_id = item["message_id"] or None
+        if ext_id is not None:
+            exists = db.scalar(
+                select(Reply).where(
+                    Reply.contact_id == contact.id,
+                    Reply.external_message_id == ext_id,
+                )
+            )
+            if exists is not None:
+                skipped += 1
+                continue
+
+        _record_reply(
+            db,
+            contact,
+            reply_text=item["body"],
+            channel="email",
+            external_message_id=ext_id,
+        )
+        synced += 1
+
+    db.commit()
+    return ReplySyncResult(synced=synced, skipped_duplicates=skipped)
