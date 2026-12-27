@@ -79,3 +79,11 @@ class ReplyRead(BaseModel):
 class ReplySyncResult(BaseModel):
     synced: int
     skipped_duplicates: int
+
+class ReplyClassifySuggestion(BaseModel):
+    suggested_outcome: str
+    reason: str
+
+
+class ReplyConfirmRequest(BaseModel):
+    outcome: str = Field(..., pattern="^(interested|not_now|wrong_person|unsubscribe)$")
