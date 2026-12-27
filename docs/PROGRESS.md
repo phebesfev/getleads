@@ -59,6 +59,10 @@ This file tracks what has been built in simple terms, aligned with [GetLeads_Dec
 - **Follow-up drafting**: Added `draft_follow_up_message` and `POST /api/v1/contacts/{contact_id}/follow-up` (drafts based on earlier sent message, never auto-sent).
 - **`BR-02` enforcement**: Blocks follow-ups after a reply or once `follow_up_count >= max_follow_ups`, and increments `follow_up_count` when a follow-up is sent.
 
+### 13. Insights (Feature 21)
+- **`insights` table & service**: Added `Insight` model + Alembic migration (`category`, `channel`, `observation`, `outcome`, optional `reply_id`).
+- **Extraction & retrieval**: Added `POST /api/v1/insights/from-reply/{reply_id}`, `POST/GET/DELETE /api/v1/insights` (with SQL filters by `category`, `channel`, `outcome`), and fed relevant past insights into `message_drafter.py`.
+
 ## Up Next
 
 ### 3. Profile from a Website (Feature 5)
