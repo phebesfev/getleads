@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     frontend_url: str = "http://localhost:5173"
 
+
+    #for afro message
+    afromessage_api_token: str = ""
+    afromessage_sender_id: str = ""
+
     def configured_keys(self) -> dict[str, bool]:
         """Return whether each external API key is configured (never the secret itself)."""
         return {
