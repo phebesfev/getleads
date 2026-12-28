@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import Sidebar from "../components/sidebar";
 
 interface CustomerProfile {
   id: string;
@@ -32,7 +31,7 @@ interface JobRead {
   error: string | null;
 }
 
-export default function Prospects() {
+export default function FindProspects() {
   const navigate = useNavigate();
   const location = useLocation();
   const routeState = location.state as { profile?: CustomerProfile; newProfile?: boolean } | null;
@@ -40,14 +39,17 @@ export default function Prospects() {
 
   const [step, setStep] = useState<1 | 2 | 3>(selectedProfile ? 3 : 1);
   const [website, setWebsite] = useState(selectedProfile?.website_url || "");
-  const [description, setDescription] = useState("");
-  const [error, setError] = useState("We couldn't load that address. Check the link, or fill in the profile yourself.");
+  const [error, setError] = useState("");
   const [companyName, setCompanyName] = useState(selectedProfile?.company_name || "AbyssiniaSoft");
   const [companySize, setCompanySize] = useState("10 to 200 staff");
+  const [industries, setIndustries] = useState("");
+  const [geographies, setGeographies] = useState("");
+  const [extraCriteria, setExtraCriteria] = useState("");
+  const [linkedinUrls, setLinkedinUrls] = useState("");
   const [productDescription, setProductDescription] = useState(
     selectedProfile?.product_description || "Inventory software for Ethiopian shops, with offline stock counts and branch reports.",
   );
-  const [searchName, setSearchName] = useState("Inventory software for retailers");
+  const [searchName] = useState("Inventory software for retailers");
   const [language, setLanguage] = useState("English");
   const [maxPeople, setMaxPeople] = useState("20");
   const [targetRoles, setTargetRoles] = useState(selectedProfile?.target_roles || ["Purchasing Manager", "Inventory Manager", "Operations Director"]);
@@ -91,8 +93,8 @@ export default function Prospects() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!website.trim() && !description.trim()) {
-      setError("Enter a website URL or fill in the profile manually.");
+    if (!website.trim()) {
+      setError("Enter a website URL to continue, or choose manual entry below.");
       return;
     }
 
@@ -115,7 +117,7 @@ export default function Prospects() {
         setCompanyName(draft.company_name || "");
         setWebsite(draft.website_url || website);
         setSummary(draft.summary || "");
-        setProductDescription(draft.product_description || description);
+        setProductDescription(draft.product_description || productDescription);
         setTargetRoles(draft.target_buyers?.length ? draft.target_buyers : ["Purchasing Manager", "Inventory Manager"]);
         setValueProposition(draft.value_proposition || "");
         setPainPoints(draft.pain_points || []);
@@ -130,8 +132,23 @@ export default function Prospects() {
       return;
     }
 
-    setProductDescription(description);
+  }
+
+  function startManualEntry() {
+    setCompanyName("");
+    setCompanySize("");
+    setProductDescription("");
+    setTargetRoles([]);
+    setIndustries("");
+    setGeographies("");
+    setExtraCriteria("");
+    setLinkedinUrls("");
+    setSummary("");
+    setValueProposition("");
+    setPainPoints([]);
     setProfileId(null);
+    setError("");
+    setStatusMessage("");
     setStep(3);
   }
 
@@ -187,12 +204,11 @@ export default function Prospects() {
     setStatusMessage("");
 
     try {
-      if (!profileId) {
+      const savedProfileId = profileId || await saveProfile(false);
+      if (!savedProfileId) {
         setStatusMessage("Save or select a profile before finding prospects.");
         return;
       }
-
-      const savedProfileId = profileId;
 
       const searchLanguage = language.toLowerCase().startsWith("am") ? "am" : "en";
       const response = await fetch("/api/v1/searches", {
@@ -230,7 +246,7 @@ export default function Prospects() {
         ...previousHistory,
       ].slice(0, 20)));
       setStatusMessage("Search finished. Opening search history...");
-      window.setTimeout(() => navigate("/history"), 900);
+      window.setTimeout(() => navigate("/results"), 900);
     } catch (caughtError) {
       setStatusMessage(caughtError instanceof Error ? caughtError.message : "Unable to find prospects.");
     } finally {
@@ -239,73 +255,58 @@ export default function Prospects() {
   }
 
   const steps = (
-    <div className="mb-5 flex items-center gap-2 text-[11px]">
-      <span className={`rounded-full border px-3 py-1.5 ${step === 1 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
-        1 Product or website
-      </span>
-      <span className={`rounded-full border px-3 py-1.5 ${step === 2 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
-        2 Analyze
-      </span>
-      <span className={`rounded-full border px-3 py-1.5 ${step === 3 ? "border-[#08706d] text-[#08706d]" : "border-[#dfe4df] text-[#9b9e99]"}`}>
-        3 Refine profile
-      </span>
+    <div className="steps">
+      <div className={`step-pill ${step === 1 ? "active" : step > 1 ? "done" : ""}`}>
+        1. Website
+      </div>
+      <div className="step-line" />
+      <div className={`step-pill ${step === 2 ? "active" : step > 2 ? "done" : ""}`}>
+        2. Analyze
+      </div>
+      <div className="step-line" />
+      <div className={`step-pill ${step === 3 ? "active" : ""}`}>3. Refine ICP</div>
     </div>
   );
 
   return (
-    <main className="min-h-screen bg-[#F4F2EA] text-[#202a2d]">
-      <Sidebar />
+    <main className="page find-prospects-page">
+      <div className="page-header">
+        <div>
+          <h1>Find Prospects</h1>
+          <p className="hint">
+            Start from your website. We’ll draft your ideal customer profile, then you refine and search.
+          </p>
+        </div>
+      </div>
 
-      <section className="ml-[180px] max-lg:ml-0">
-        <header className="flex h-16 items-center border-b border-[#e7e5de] bg-[#F4F2EA] px-6 lg:hidden">
-          <h1 className="text-[15px] font-bold">GetLeads</h1>
-        </header>
-
-        {step === 1 || step === 2 ? (
-          <div className="mx-auto max-w-[760px] px-8 pt-[66px] max-md:px-5 max-md:pt-8">
+      <section>
+        {step === 1 ? (
+          <div className="w-full">
             {steps}
 
-            <h2 className="mb-4 font-serif text-[54px] leading-[1.05] tracking-[-0.025em] text-[#20282a] max-md:text-[40px]">
-              Who should you sell to?
-            </h2>
-
-            <p className="mb-7 max-w-[620px] text-[13px] leading-[1.65] text-[#8d918d]">
-              Paste your website or describe what you sell. We'll draft your ideal customer
-              <br className="max-md:hidden" /> profile, and you refine it before searching.
-            </p>
-
-            <form onSubmit={handleSubmit} className="rounded-xl border border-[#dde4df] bg-[#fcfaf7] p-6 max-sm:p-4">
+            <div className="panel">
+              <h2>Your website</h2>
+              <p className="hint">Paste your site and we’ll review it to suggest who you should sell to.</p>
+              <form onSubmit={handleSubmit} className="form-grid">
               <div className="grid grid-cols-[minmax(0,1fr)_110px] items-end gap-3 max-sm:grid-cols-1">
                 <div>
-                  <label htmlFor="website" className="mb-2 block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
+                  <label htmlFor="website" className="mb-2 block text-[12px] font-semibold text-[var(--muted)]">
                     Website URL
                   </label>
                   <input
                     id="website"
                     type="url"
+                    required
                     value={website}
                     onChange={(event) => setWebsite(event.target.value)}
-                    placeholder="e.g. salamretail.example"
-                    className="h-11 w-full rounded-md border border-[#9da7a4] bg-white px-3 text-[12px] text-[#20282a] outline-none focus:border-[#08706d]"
+                    placeholder="Enter your website URL"
+                    className="h-11 w-full rounded-md border border-[#9da7a4] bg-white px-3 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
-                <button type="submit" disabled={isLoading} className="h-11 rounded-md bg-[#08706d] px-4 text-[12px] font-semibold text-white shadow-sm disabled:opacity-70">
+                <button type="submit" disabled={isLoading || !website.trim()} className="btn btn-primary h-11">
                   {isLoading ? "Analyzing..." : "Find profile"}
                 </button>
-              </div>
-
-              <div className="mt-3">
-                <label htmlFor="description" className="mb-2 block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Or product description
-                </label>
-                <textarea
-                  id="description"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="e.g. Inventory software for small retail shops"
-                  className="h-[46px] w-[calc(100%-126px)] resize-none rounded-md border border-[#9da7a4] bg-white px-3 py-3 text-[12px] text-[#20282a] outline-none focus:border-[#08706d] max-sm:w-full"
-                />
               </div>
 
               {error && (
@@ -314,122 +315,130 @@ export default function Prospects() {
                   {error}
                 </div>
               )}
-            </form>
+              </form>
+            </div>
 
-            <p className="mt-6 text-[12px] text-[#9b9e99]">
+            <p className="manual-entry-prompt mt-4 text-[12px] text-[#7b8b8c]">
               Prefer to fill the profile yourself?{" "}
-              <button type="button" onClick={() => setStep(3)} className="text-[#08706d] underline underline-offset-2">
+              <button type="button" onClick={startManualEntry} className="text-[var(--accent)] underline underline-offset-2">
                 Skip and enter manually
               </button>
             </p>
           </div>
+        ) : step === 2 ? (
+          <div className="w-full">
+            {steps}
+            <div className="panel progress-panel">
+              <div className="progress-head">
+                <h2>Working on your profile</h2>
+                <span className="progress-live">In progress</span>
+              </div>
+              <p className="hint progress-detail">
+                We’re reading your website and drafting a customer profile. This can take a little while.
+              </p>
+              <div className="analysis-progress" role="status" aria-live="polite">
+                <div className="progress-track" aria-hidden="true"><span /></div>
+              </div>
+            </div>
+          </div>
         ) : (
-          <div className="mx-auto max-w-[760px] px-8 pt-[66px] max-md:px-5 max-md:pt-8">
+          <div className="w-full">
             {steps}
 
-            <h2 className="mb-2 font-serif text-[30px] leading-tight tracking-[-0.02em] text-[#20282a]">
-              Refine your customer profile
-            </h2>
-            <p className="mb-7 text-[12px] text-[#969994]">
-              We drafted this from <span className="text-[#08706d]">salamretail.example</span>. Change anything, then search.
-            </p>
-
-            <section className="mb-7 rounded-xl border border-[#dde4df] bg-[#fcfaf7] px-5 py-5">
+            <section className="panel mb-7">
+              <h2>Refine &amp; search</h2>
+              <p className="hint">Edit anything that looks off, then run the search.</p>
               <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Company name
-                  <input value={companyName} onChange={(event) => setCompanyName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[#dde4df] bg-white px-3 text-[12px] normal-case tracking-normal text-[#20282a] outline-none" />
-                </label>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Company size to target
-                  <input value={companySize} onChange={(event) => setCompanySize(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[#dde4df] bg-white px-3 text-[12px] normal-case tracking-normal text-[#20282a] outline-none" />
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                  Your company
+                  <input value={companyName} onChange={(event) => setCompanyName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
                 </label>
               </div>
 
-              <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                Product description
-                <textarea value={productDescription} onChange={(event) => setProductDescription(event.target.value)} className="mt-2 h-[76px] w-full resize-none rounded-md border border-[#dde4df] bg-white px-3 py-3 text-[12px] leading-[1.5] normal-case tracking-normal text-[#20282a] outline-none" />
+              <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                What you sell
+                <textarea value={productDescription} onChange={(event) => setProductDescription(event.target.value)} className="mt-2 h-[60px] w-full resize-none rounded-md border border-[var(--line)] bg-white px-3 py-3 text-[12px] leading-[1.5] normal-case tracking-normal text-[var(--ink)] outline-none" />
               </label>
 
               <div className="mt-5 grid grid-cols-2 gap-4 max-sm:grid-cols-1">
                 <div>
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">Roles to contact</p>
-                  <div className="flex flex-wrap gap-2 text-[9px]">
-                    {targetRoles.map((role, index) => (
-                      <button
-                        key={`${role}-${index}`}
-                        type="button"
-                        onClick={() => setTargetRoles((roles) => roles.filter((item) => item !== role))}
-                        className={`rounded-full border px-2 py-1 ${index === 0 || index === 1 ? "border-[#08706d] bg-[#edf5f2]" : "border-[#d7ddd9] bg-white"}`}
-                      >
-                        {role} ×
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => setTargetRoles((roles) => roles.includes("Decision Maker") ? roles : [...roles, "Decision Maker"])}
-                      className="rounded-full border border-transparent px-2 py-1 text-[#08706d]"
-                    >
-                      + Add role
-                    </button>
-                  </div>
+                  <label className="mb-2 block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]" htmlFor="targetRoles">
+                    Target roles
+                  </label>
+                  <input
+                    id="targetRoles"
+                    value={targetRoles.join(", ")}
+                    onChange={(event) => setTargetRoles(event.target.value.split(",").map((role) => role.trim()).filter(Boolean))}
+                    className="h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none"
+                  />
                 </div>
-                <div />
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]" htmlFor="industries">
+                  Industries
+                  <input id="industries" value={industries} onChange={(event) => setIndustries(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                </label>
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-                <div>
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">Industries</p>
-                  <div className="flex flex-wrap gap-2 text-[9px]">
-                    {["Retail", "Wholesale"].map((industry) => <span key={industry} className="rounded-full border border-[#08706d] bg-[#edf5f2] px-2 py-1">{industry}</span>)}
-                  </div>
-                </div>
-                <div>
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">Locations</p>
-                  <div className="flex flex-wrap gap-2 text-[9px]">
-                    {["Addis Ababa", "Adama"].map((location) => <span key={location} className="rounded-full border border-[#08706d] bg-[#edf5f2] px-2 py-1">{location}</span>)}
-                  </div>
-                </div>
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]" htmlFor="geographies">
+                  Geographies
+                  <input id="geographies" value={geographies} onChange={(event) => setGeographies(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                </label>
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                  Company size
+                  <input value={companySize} onChange={(event) => setCompanySize(event.target.value)} placeholder="Leave blank unless you know (e.g. 1-10, 11-50)" className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                  <span className="mt-1 block normal-case tracking-normal text-[11px] font-normal text-[var(--muted)]">We never invent size. Blank is better than a guess.</span>
+                </label>
               </div>
+
+              <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                Extra criteria
+                <textarea value={extraCriteria} onChange={(event) => setExtraCriteria(event.target.value)} className="mt-2 h-[60px] w-full resize-y rounded-md border border-[var(--line)] bg-white px-3 py-3 text-[12px] leading-[1.5] normal-case tracking-normal text-[var(--ink)] outline-none" />
+              </label>
             </section>
 
-            <section className="mb-6 rounded-xl border border-[#dde4df] bg-[#fcfaf7] px-5 py-5">
+            <section className="panel mb-6">
               <h3 className="mb-5 text-[13px] font-semibold">Search settings</h3>
-              <div className="grid grid-cols-[1.4fr_0.8fr_0.8fr] gap-3 max-sm:grid-cols-1">
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Search name
-                  <input value={searchName} onChange={(event) => setSearchName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[#dde4df] bg-white px-3 text-[12px] normal-case tracking-normal text-[#20282a] outline-none" />
-                </label>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Language
-                  <select value={language} onChange={(event) => setLanguage(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[#dde4df] bg-white px-3 text-[12px] normal-case tracking-normal text-[#20282a] outline-none">
+              <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                  Search language
+                  <select value={language} onChange={(event) => setLanguage(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none">
+                    <option>English and Amharic</option>
                     <option>English</option>
                     <option>Amharic</option>
                   </select>
+                  <span className="mt-1 block normal-case tracking-normal text-[11px] font-normal text-[var(--muted)]">Search language for prospect discovery.</span>
                 </label>
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[#858b87]">
-                  Max people
-                  <input value={maxPeople} onChange={(event) => setMaxPeople(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[#dde4df] bg-white px-3 text-[12px] normal-case tracking-normal text-[#20282a] outline-none" />
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                  Max prospects
+                  <input type="number" min={1} max={100} value={maxPeople} onChange={(event) => setMaxPeople(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
                 </label>
               </div>
 
-              <p className="mt-5 flex items-start gap-2 text-[11px] leading-[1.5] text-[#969994]">
-                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#969994] text-[9px]">i</span>
-                People already contacted, or found in an earlier search for this profile, are left out automatically.
+              <label className="mt-5 block max-w-[50%] text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)] max-sm:max-w-full">
+                LinkedIn profile URLs (optional)
+                <input value={linkedinUrls} onChange={(event) => setLinkedinUrls(event.target.value)} placeholder="Optional, one or more URLs" className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+              </label>
+
+              <p className="mt-5 flex items-start gap-2 text-[11px] leading-[1.5] text-[var(--muted)]">
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[var(--muted)] text-[9px]">i</span>
+                Run search checks websites, directories, news, LinkedIn people, and LinkedIn company pages. Email and phone details are kept only when publicly listed. People and companies already saved or found are skipped.
               </p>
             </section>
 
             <div className="flex gap-3">
-              <button type="button" onClick={() => void findProspects()} disabled={isLoading || isSearching} className="h-11 rounded-md bg-[#08706d] px-5 text-[12px] font-semibold text-white disabled:opacity-70">
-                {isSearching ? "Searching..." : "Find prospects"}
+              <button type="button" onClick={() => setStep(1)} disabled={isLoading || isSearching} className="btn btn-ghost h-11">
+                Back
               </button>
-              <button type="button" onClick={() => void saveProfile()} disabled={isLoading || isSearching} className="h-11 rounded-md border border-[#dde4df] bg-[#fcfaf7] px-5 text-[12px] font-semibold text-[#343c3b] disabled:opacity-70">
-                {isLoading ? "Saving..." : "Save profile"}
+              <button type="button" onClick={() => void saveProfile()} disabled={isLoading || isSearching} className="btn btn-ghost h-11">
+                {isLoading ? "Saving…" : "Save ICP"}
+              </button>
+              <button type="button" onClick={() => void findProspects()} disabled={isLoading || isSearching} className="btn btn-primary h-11">
+                {isSearching ? "Searching…" : "Run search"}
               </button>
             </div>
 
             {statusMessage && (
-              <p className="mt-4 rounded-md border border-[#dfe4df] bg-white px-4 py-3 text-[12px] text-[#343c3b]">
+              <p className="mt-4 rounded-md border border-[var(--line)] bg-white px-4 py-3 text-[12px] text-[var(--ink)]">
                 {statusMessage}
               </p>
             )}
