@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -7,10 +8,12 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import (
+    bearer_scheme,
     create_access_token,
     create_password_reset_token,
     get_current_user,
     hash_password,
+    revoke_token,
     verify_password,
     verify_password_reset_token,
 )
@@ -67,6 +70,16 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
 @router.get("/me", response_model=UserRead)
 def me(current_user: User = Depends(get_current_user)) -> User:
     return current_user
+
+
+@router.post("/logout")
+def logout(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    _current_user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    if creds is not None:
+        revoke_token(creds.credentials)
+    return {"message": "Logged out successfully."}
 
 
 @router.post("/forgot-password")

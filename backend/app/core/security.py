@@ -13,6 +13,11 @@ from app.models.user import User, UserRole
 
 password_hash = PasswordHash.recommended()
 bearer_scheme = HTTPBearer(auto_error=False)
+_REVOKED_TOKENS: set[str] = set()
+
+
+def revoke_token(token: str) -> None:
+    _REVOKED_TOKENS.add(token)
 
 
 def hash_password(password: str) -> str:
@@ -54,6 +59,8 @@ def get_current_user(
 ) -> User:
     if creds is None:
         raise AppError("unauthorized", "Missing authentication token", status_code=401)
+    if creds.credentials in _REVOKED_TOKENS:
+        raise AppError("unauthorized", "Token has been revoked", status_code=401)
     settings = get_settings()
     try:
         payload = jwt.decode(

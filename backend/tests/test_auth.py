@@ -167,3 +167,20 @@ def test_weak_password_rejected_on_register(client: TestClient) -> None:
         )
         assert resp.status_code == 422
         assert resp.json()["error"]["code"] == "validation_error"
+
+
+def test_logout_revokes_token(client: TestClient) -> None:
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": "logout@example.com", "password": "strongpassword123"},
+    )
+    token = client.post(
+        "/api/v1/auth/login",
+        json={"email": "logout@example.com", "password": "strongpassword123"},
+    ).json()["access_token"]
+
+    out = client.post("/api/v1/auth/logout", headers={"Authorization": f"Bearer {token}"})
+    assert out.status_code == 200
+
+    me_after = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me_after.status_code == 401
