@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 
 const navItems = [
   { label: "Overview", path: "/overview" },
@@ -27,9 +28,7 @@ export default function Sidebar() {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 flex w-[180px] flex-col border-r border-[#e7e5de] bg-[#F4F2EA] px-4 py-6 max-lg:hidden">
-      <h1 className="mb-7 text-[15px] font-bold tracking-[-0.02em] text-[#20282a]">
-        GetLeads
-      </h1>
+      <img className="mb-7 h-auto w-full object-contain object-left" src={logo} alt="GetLeads" />
 
       <nav className="flex flex-1 flex-col gap-0.5">
         {navItems
