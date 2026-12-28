@@ -8,7 +8,7 @@ import Overview from "./pages/Overview";
 import Results from "./pages/Results";
 import SavedIcps from "./pages/SavedIcps";
 import Settings from "./pages/Settings";
-import Contacted from "./pages/contacted";
+import Contacted from "./pages/Contacted";
 import Today from "./pages/Today";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
