@@ -89,3 +89,81 @@ def test_base_repository_scopes_by_user_id(
         assert repo_a.get_by_id(job_a.id) is not None
         assert repo_a.get_by_id(job_b.id) is None
         assert [j.id for j in repo_a.list_all()] == [job_a.id]
+
+
+def test_forgot_and_reset_password(
+    client: TestClient,
+    monkeypatch,
+) -> None:
+    import re
+
+    from app.core.config import get_settings
+
+    # Register user
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": "resetme@example.com", "password": "oldpassword123"},
+    )
+
+    # Configure system SMTP for test
+    settings = get_settings()
+    monkeypatch.setattr(settings, "smtp_host", "smtp.gmail.com")
+    monkeypatch.setattr(settings, "smtp_from_email", "noreply@example.com")
+
+    sent_emails: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        "app.api.v1.auth.send_email_smtp",
+        lambda **kwargs: sent_emails.append(kwargs),
+    )
+
+    # Request reset
+    resp = client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "resetme@example.com"},
+    )
+    assert resp.status_code == 200
+    assert len(sent_emails) == 1
+    assert sent_emails[0]["to_email"] == "resetme@example.com"
+
+    # Extract token from emailed reset link
+    body = str(sent_emails[0]["body"])
+    match = re.search(r"token=([^\s]+)", body)
+    assert match is not None
+    reset_token = match.group(1)
+
+    # Reset with invalid token fails
+    bad = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": "not-a-valid-token", "new_password": "newpassword123"},
+    )
+    assert bad.status_code == 401
+
+    # Reset with valid token succeeds
+    ok = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": reset_token, "new_password": "newpassword123"},
+    )
+    assert ok.status_code == 200
+
+    # Old password fails, new password works
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "resetme@example.com", "password": "oldpassword123"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "resetme@example.com", "password": "newpassword123"},
+    )
+    assert new_login.status_code == 200
+
+
+def test_weak_password_rejected_on_register(client: TestClient) -> None:
+    for weak in ("12345678", "onlyletters"):
+        resp = client.post(
+            "/api/v1/auth/register",
+            json={"email": "weak@example.com", "password": weak},
+        )
+        assert resp.status_code == 422
+        assert resp.json()["error"]["code"] == "validation_error"
