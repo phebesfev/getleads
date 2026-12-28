@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -56,7 +56,11 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)) -> User:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+def login(
+    body: LoginRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> TokenResponse:
     email = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     if user is None or not verify_password(body.password, user.hashed_password):
@@ -64,7 +68,15 @@ def login(body: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     if not user.is_active:
         raise AppError("unauthorized", "Account is deactivated", status_code=401)
 
-    return TokenResponse(access_token=create_access_token(user.id, user.role))
+    token = create_access_token(user.id, user.role)
+    response.set_cookie(
+        key="access_token",
+        value=token,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return TokenResponse(access_token=token)
 
 
 @router.get("/me", response_model=UserRead)
@@ -74,11 +86,15 @@ def me(current_user: User = Depends(get_current_user)) -> User:
 
 @router.post("/logout")
 def logout(
+    request: Request,
+    response: Response,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, str]:
-    if creds is not None:
-        revoke_token(creds.credentials)
+    token = creds.credentials if creds is not None else request.cookies.get("access_token")
+    if token:
+        revoke_token(token)
+    response.delete_cookie("access_token", path="/")
     return {"message": "Logged out successfully."}
 
 

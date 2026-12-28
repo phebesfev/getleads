@@ -184,3 +184,26 @@ def test_logout_revokes_token(client: TestClient) -> None:
 
     me_after = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me_after.status_code == 401
+
+
+def test_cookie_auth_login_and_logout(client: TestClient) -> None:
+    client.post(
+        "/api/v1/auth/register",
+        json={"email": "cookie@example.com", "password": "strongpassword123"},
+    )
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "cookie@example.com", "password": "strongpassword123"},
+    )
+    assert login.status_code == 200
+    assert "access_token" in login.cookies
+
+    me = client.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["email"] == "cookie@example.com"
+
+    out = client.post("/api/v1/auth/logout")
+    assert out.status_code == 200
+
+    me_after = client.get("/api/v1/auth/me")
+    assert me_after.status_code == 401

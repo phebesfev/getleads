@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
@@ -54,17 +54,19 @@ def verify_password_reset_token(token: str) -> str:
 
 
 def get_current_user(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    if creds is None:
+    token = creds.credentials if creds is not None else request.cookies.get("access_token")
+    if not token:
         raise AppError("unauthorized", "Missing authentication token", status_code=401)
-    if creds.credentials in _REVOKED_TOKENS:
+    if token in _REVOKED_TOKENS:
         raise AppError("unauthorized", "Token has been revoked", status_code=401)
     settings = get_settings()
     try:
         payload = jwt.decode(
-            creds.credentials,
+            token,
             settings.secret_key,
             algorithms=[settings.jwt_algorithm],
         )
