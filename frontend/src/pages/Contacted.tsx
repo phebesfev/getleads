@@ -18,6 +18,7 @@ interface Reply {
   outcome: string | null;
   asks_to_stop: boolean;
 }
+interface ReplySyncResult { synced: number; skipped_duplicates: number }
 interface ReplySuggestion { suggested_outcome: ReplyOutcome; reason: string }
 type ReplyOutcome = "interested" | "not_now" | "wrong_person" | "unsubscribe";
 const replyOutcomes: { value: ReplyOutcome; label: string }[] = [
@@ -109,6 +110,14 @@ export default function Contacted() {
       contactsQuery.refetch({ throwOnError: true }),
       repliesQuery.refetch({ throwOnError: true }),
     ]);
+  }
+
+  function checkInbox() {
+    void run(async () => {
+      const result = await api<ReplySyncResult>("/replies/sync", "POST");
+      await refresh();
+      setNotice({ text: `${result.synced} new replies found.`, error: false });
+    });
   }
 
   async function run(action: () => Promise<void>) {
@@ -210,6 +219,22 @@ export default function Contacted() {
     });
   };
 
+  function saveLesson(reply: Reply) {
+    const observation = window.prompt("What lesson should be saved from this reply?");
+    if (!observation?.trim()) return;
+
+    const contact = contacts.find((item) => item.id === reply.contact_id);
+    void run(async () => {
+      await api("/insights", "POST", {
+        category: "general",
+        channel: contact?.channel || "email",
+        outcome: reply.outcome || "unknown",
+        observation: observation.trim(),
+      });
+      setNotice({ text: "Lesson saved.", error: false });
+    });
+  }
+
   const term = search.trim().toLowerCase();
   const visible = contacts.filter(matches[filter]).filter((contact) => {
     if (!term) return true;
@@ -229,6 +254,9 @@ export default function Contacted() {
           <p className="hint">Track replies, review follow-ups, and keep each conversation current.</p>
         </div>
         <div className="contacted-header-actions">
+          <button type="button" className="btn btn-primary" onClick={checkInbox} disabled={busy || loading}>
+            {busy ? "Checking…" : "Check inbox"}
+          </button>
           <button type="button" className="btn btn-ghost" onClick={() => void run(refresh)} disabled={busy || loading}>
             Refresh
           </button>
@@ -314,6 +342,9 @@ export default function Contacted() {
                   )}
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => void confirmReplyTag(r)} disabled={busy || !replyOutcomesById[r.id]}>
                     Confirm tag
+                  </button>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveLesson(r)} disabled={busy}>
+                    Save lesson
                   </button>
                   {replySuggestions[r.id]?.reason && <small>{replySuggestions[r.id].reason}</small>}
                 </div>

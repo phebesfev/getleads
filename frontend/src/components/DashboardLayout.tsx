@@ -7,6 +7,7 @@ const links = [
 	{ to: "/icps", label: "Saved profiles", icon: "icps" },
 	{ to: "/outreach", label: "Prospect workspace", icon: "outreach" },
 	{ to: "/contacted", label: "Contacted people", icon: "contacted" },
+	{ to: "/insights", label: "Insights", icon: "learn" },
 	{ to: "/results", label: "Search history", icon: "history" },
 	{ to: "/admin", label: "Administration", icon: "settings" },
 ];

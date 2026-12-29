@@ -7,6 +7,7 @@ import AdminLogin from "./pages/AdminLogin";
 import FindProspects from "./pages/FindProspects";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
+import Insights from "./pages/Insights";
 import Outreach from "./pages/Outreach";
 import Results from "./pages/History";
 import SavedIcps from "./pages/SavedIcps";
@@ -64,6 +65,7 @@ export default function App() {
           <Route path="/outreach" element={<Outreach />} />
           <Route path="/contacted" element={<Contacted />} />
           <Route path="/today" element={<Today />} />
+          <Route path="/insights" element={<Insights />} />
           <Route path="/results" element={<Results />} />
           <Route path="/results/:runId" element={<Results />} />
         </Route>
