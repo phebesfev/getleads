@@ -55,6 +55,7 @@ def run_lead_search(ctx: JobContext) -> dict[str, Any]:
             "Generate 2-3 concise Google/LinkedIn search queries to find target buyers. "
             "Return JSON with key: queries (list of strings).",
             f"Company: {profile.company_name}\nProduct: {profile.product_description}\n"
+            f"Industry: {profile.industry}\nLocation: {profile.location}\n"
             f"Target roles: {profile.target_roles}",
         )
         queries = [str(q) for q in plan.get("queries", [])][:3] or [

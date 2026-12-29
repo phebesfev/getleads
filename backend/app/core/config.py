@@ -30,6 +30,20 @@ class Settings(BaseSettings):
 
     secret_key: str = "change-me-in-production"
 
+    # System SMTP (used for password reset emails)
+    smtp_host: str = ""
+    smtp_port: int = 465
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_use_tls: bool = True
+    frontend_url: str = "http://localhost:5173"
+
+
+    #for afro message
+    afromessage_api_token: str = ""
+    afromessage_sender_id: str = ""
+
     def configured_keys(self) -> dict[str, bool]:
         """Return whether each external API key is configured (never the secret itself)."""
         return {

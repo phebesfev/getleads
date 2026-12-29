@@ -24,6 +24,8 @@ class CustomerProfile(Base):
     website_url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
     product_description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    industry: Mapped[str] = mapped_column(String(150), nullable=False, default="")
+    location: Mapped[str] = mapped_column(String(150), nullable=False, default="")
     target_roles: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     value_proposition: Mapped[str] = mapped_column(Text, nullable=False, default="")
     pain_points: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)

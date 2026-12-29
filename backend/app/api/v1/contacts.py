@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.connectors.afromessage import send_sms_afromessage
 from app.connectors.smtp import send_email_smtp
 from app.core.crypto import decrypt_secret
 from app.core.database import get_db
@@ -226,30 +227,42 @@ def send_message(
         )
 
     user_settings = db.get(UserSettings, current_user.id)
-    if user_settings is None or not user_settings.smtp_host or not user_settings.sender_email:
-        raise AppError("mailbox_not_configured", "Configure SMTP settings first", status_code=400)
+    follow_up_days = user_settings.follow_up_days if user_settings else 5
 
-    try:
-        send_email_smtp(
-            host=user_settings.smtp_host,
-            port=user_settings.smtp_port,
-            username=user_settings.smtp_username,
-            password=decrypt_secret(user_settings.smtp_password_encrypted),
-            use_tls=user_settings.smtp_use_tls,
-            from_name=user_settings.sender_name,
-            from_email=user_settings.sender_email,
-            to_email=contact.contact_address,
-            subject=msg.subject,
-            body=msg.body,
-        )
-    except Exception:
-        msg.status = "failed"
-        db.commit()
-        raise
+    if msg.channel == "sms":
+        try:
+            send_sms_afromessage(to_phone=contact.contact_address, body=msg.body)
+        except Exception:
+            msg.status = "failed"
+            db.commit()
+            raise
+    else:
+        if user_settings is None or not user_settings.smtp_host or not user_settings.sender_email:
+            raise AppError(
+                "mailbox_not_configured", "Configure SMTP settings first", status_code=400
+            )
+
+        try:
+            send_email_smtp(
+                host=user_settings.smtp_host,
+                port=user_settings.smtp_port,
+                username=user_settings.smtp_username,
+                password=decrypt_secret(user_settings.smtp_password_encrypted),
+                use_tls=user_settings.smtp_use_tls,
+                from_name=user_settings.sender_name,
+                from_email=user_settings.sender_email,
+                to_email=contact.contact_address,
+                subject=msg.subject,
+                body=msg.body,
+            )
+        except Exception:
+            msg.status = "failed"
+            db.commit()
+            raise
 
     prior_sent = db.scalar(
-    select(Message).where(Message.contact_id == contact.id, Message.status == "sent")
-)
+        select(Message).where(Message.contact_id == contact.id, Message.status == "sent")
+    )
     if prior_sent is not None:
         contact.follow_up_count += 1
 
@@ -257,7 +270,7 @@ def send_message(
     msg.status = "sent"
     msg.sent_at = now
     contact.status = "sent"
-    contact.follow_up_at = now + timedelta(days=user_settings.follow_up_days)
+    contact.follow_up_at = now + timedelta(days=follow_up_days)
     db.commit()
     db.refresh(msg)
     return msg

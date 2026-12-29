@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -38,7 +39,7 @@ class NotFoundError(AppError):
 
 def _error_response(status_code: int, code: str, message: str, details: Any = None) -> JSONResponse:
     payload = ErrorResponse(error=ErrorDetail(code=code, message=message, details=details))
-    return JSONResponse(status_code=status_code, content=payload.model_dump())
+    return JSONResponse(status_code=status_code, content=jsonable_encoder(payload.model_dump()))
 
 
 def register_exception_handlers(app: FastAPI) -> None:

@@ -6,12 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 class ContactCreate(BaseModel):
     lead_id: str
     contact_address: str = Field(default="", max_length=255)
-    channel: str = Field(default="email", pattern="^(email|linkedin)$")
+    channel: str = Field(default="email", pattern="^(email|linkedin|sms)$")
 
 
 class ContactUpdate(BaseModel):
     contact_address: str | None = Field(default=None, max_length=255)
-    channel: str | None = Field(default=None, pattern="^(email|linkedin)$")
+    channel: str | None = Field(default=None, pattern="^(email|linkedin|sms)$")
 
 
 class ContactRead(BaseModel):
@@ -29,7 +29,7 @@ class ContactRead(BaseModel):
 
 
 class MessageDraftRequest(BaseModel):
-    channel: str = Field(default="email", pattern="^(email|linkedin)$")
+    channel: str = Field(default="email", pattern="^(email|linkedin|sms)$")
     language: str = Field(default="en", min_length=2, max_length=10)
 
 
@@ -79,11 +79,3 @@ class ReplyRead(BaseModel):
 class ReplySyncResult(BaseModel):
     synced: int
     skipped_duplicates: int
-
-class ReplyClassifySuggestion(BaseModel):
-    suggested_outcome: str
-    reason: str
-
-
-class ReplyConfirmRequest(BaseModel):
-    outcome: str = Field(..., pattern="^(interested|not_now|wrong_person|unsubscribe)$")

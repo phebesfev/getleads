@@ -142,3 +142,63 @@ def test_send_requires_br01_approval_and_is_idempotent(
     assert dup_resp.status_code == 409
     assert dup_resp.json()["error"]["code"] == "already_sent"
     assert len(sent_calls) == 1
+
+
+def test_send_sms_via_afromessage(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    token = _register_and_login(client)
+    profile = client.post(
+        "/api/v1/profiles",
+        json={"company_name": "Acme", "value_proposition": "Cut churn"},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()
+
+    with db_session_factory() as db:
+        run = SearchRun(profile_id=profile["id"], user_id=profile["user_id"], status="succeeded")
+        db.add(run)
+        db.flush()
+        company = Company(user_id=profile["user_id"], name="Beta", name_normalized="beta")
+        db.add(company)
+        db.flush()
+        lead = Lead(run_id=run.id, company_id=company.id, name="Jane", role="VP Sales")
+        db.add(lead)
+        db.commit()
+        lead_id = lead.id
+
+    contact_id = client.post(
+        "/api/v1/contacts",
+        json={"lead_id": lead_id, "contact_address": "+251911223344", "channel": "sms"},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()["id"]
+
+    monkeypatch.setattr(
+        "app.services.message_drafter.call_gemini_json",
+        lambda _sys, _usr: {"subject": "", "body": "Hi Jane, quick SMS from Acme."},
+    )
+    msg_id = client.post(
+        f"/api/v1/contacts/{contact_id}/draft",
+        json={"channel": "sms", "language": "en"},
+        headers={"Authorization": f"Bearer {token}"},
+    ).json()["id"]
+
+    client.post(
+        f"/api/v1/contacts/{contact_id}/messages/{msg_id}/approve",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    sms_calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "app.api.v1.contacts.send_sms_afromessage",
+        lambda to_phone, body: sms_calls.append((to_phone, body)),
+    )
+
+    send_resp = client.post(
+        f"/api/v1/contacts/{contact_id}/messages/{msg_id}/send",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert send_resp.status_code == 200
+    assert send_resp.json()["status"] == "sent"
+    assert sms_calls == [("+251911223344", "Hi Jane, quick SMS from Acme.")]

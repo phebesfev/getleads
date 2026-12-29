@@ -31,10 +31,17 @@ def create_user(body: AdminUserCreate, db: Session = Depends(get_db)) -> User:
     if db.scalar(select(User).where(User.email == email)) is not None:
         raise AppError("conflict", "Email already registered", status_code=409)
 
+    phone = body.phone_number.strip() if body.phone_number and body.phone_number.strip() else None
+    if phone is not None and db.scalar(select(User).where(User.phone_number == phone)) is not None:
+        raise AppError("conflict", "Phone number already registered", status_code=409)
+
     user = User(
         full_name=body.full_name.strip(),
         email=email,
+        phone_number=phone,
         hashed_password=hash_password(body.password),
+        company_name=body.company_name.strip(),
+        company_role=body.company_role.strip(),
         role=body.role.value,
         is_active=body.is_active,
     )
