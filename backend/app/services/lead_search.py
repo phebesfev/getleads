@@ -75,7 +75,17 @@ def run_lead_search(ctx: JobContext) -> dict[str, Any]:
         )
 
         ctx.update_progress(50, "discovering_leads")
-        raw_items = search_people_apify(queries, max_items=max_items)
+        keyword_parts = [
+            *profile.target_industries,
+            *( [profile.extra_criteria] if profile.extra_criteria else [] ),
+        ]
+        raw_items = search_people_apify(
+            keyword_parts,
+            max_items=max_items,
+            current_job_titles=profile.target_roles or None,
+            locations=profile.target_geographies or None,
+            company_size=profile.company_size,
+        )
         db.add(
             UsageLog(
                 user_id=user_id,

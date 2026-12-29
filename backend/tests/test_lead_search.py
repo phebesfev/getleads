@@ -68,7 +68,7 @@ def test_lead_search_offline_fixture_deduplicates_and_logs_usage(
     )
     monkeypatch.setattr(
         "app.services.lead_search.search_people_apify",
-        lambda _queries, max_items=20: [
+        lambda _queries, max_items=20, **_kwargs: [
             {
                 "name": "Alice Smith",
                 "role": "VP Sales",

@@ -21,7 +21,13 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./getleads.db"
 
     apify_api_token: str = ""
+    ai_provider: str = "deepseek"
     deepseek_api_key: str = ""
+    deepseek_base_url: str = "https://api.deepseek.com"
+    deepseek_model: str = "deepseek-chat"
+    grok_api_key: str = ""
+    grok_base_url: str = "https://api.groq.com/openai/v1"
+    grok_model: str = "openai/gpt-oss-20b"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     openai_api_key: str = ""
