@@ -24,8 +24,10 @@ def run_profile_from_website(ctx: JobContext) -> dict[str, Any]:
 
     ctx.update_progress(55, "finding_buyers")
     buyers_info = call_deepseek_json(
-        "Identify the ideal target buyers and their pain points based on this product. "
-        "Return JSON with keys: target_buyers (list of strings), pain_points (list of strings).",
+        "Identify the ideal target buyers, target industries, target geographies, and pain points "
+        "based on this product. Return JSON with keys: target_buyers (list of strings), "
+        "target_industries (list of strings), target_geographies (list of strings), "
+        "pain_points (list of strings).",
         str(product_info),
     )
 
@@ -46,6 +48,8 @@ def run_profile_from_website(ctx: JobContext) -> dict[str, Any]:
             "industry": str(product_info.get("industry") or "").strip(),
             "location": str(product_info.get("location") or "").strip(),
             "target_buyers": buyers_info.get("target_buyers", []),
+            "target_industries": buyers_info.get("target_industries", []),
+            "target_geographies": buyers_info.get("target_geographies", []),
             "value_proposition": research_info.get("value_proposition", ""),
             "pain_points": buyers_info.get("pain_points", []),
         }

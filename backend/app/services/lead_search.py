@@ -56,7 +56,11 @@ def run_lead_search(ctx: JobContext) -> dict[str, Any]:
             "Return JSON with key: queries (list of strings).",
             f"Company: {profile.company_name}\nProduct: {profile.product_description}\n"
             f"Industry: {profile.industry}\nLocation: {profile.location}\n"
-            f"Target roles: {profile.target_roles}",
+            f"Target roles: {profile.target_roles}\n"
+            f"Target industries: {profile.target_industries}\n"
+            f"Target geographies: {profile.target_geographies}\n"
+            f"Company size: {profile.company_size or ''}\n"
+            f"Extra criteria: {profile.extra_criteria or ''}",
         )
         queries = [str(q) for q in plan.get("queries", [])][:3] or [
             f"site:linkedin.com/in {r}" for r in profile.target_roles[:2]
