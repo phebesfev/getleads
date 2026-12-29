@@ -2,7 +2,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import logo from "../assets/logo.png";
 
 const navItems = [
-  { label: "Overview", path: "/overview" },
   { label: "Find prospects", path: "/prospects" },
   { label: "Saved profiles", path: "/saved-profiles" },
   { label: "Prospect workspace", path: "/prospects" },
@@ -35,7 +34,6 @@ export default function Sidebar() {
           .filter((item) => !("adminOnly" in item) || role === "admin")
           .map((item) => {
             const active =
-              (item.path === "/overview" && location.pathname === "/overview") ||
               (item.path === "/prospects" &&
                 item.label === "Find prospects" &&
                 location.pathname === "/prospects") ||

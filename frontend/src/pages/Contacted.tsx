@@ -135,13 +135,6 @@ export default function Contacted() {
     setNotice(null);
   }
 
-  const syncInbox = () =>
-    run(async () => {
-      const result = await api<{ synced: number }>("/replies/sync", "POST");
-      await refresh();
-      setNotice({ text: `${result.synced} new replies found.`, error: false });
-    });
-
   const generate = (c: Contact) =>
     run(async () => {
       setDraft(await api<Draft>(`/contacts/${c.id}/follow-up`, "POST", { channel: c.channel, language: "en" }));
@@ -238,9 +231,6 @@ export default function Contacted() {
         <div className="contacted-header-actions">
           <button type="button" className="btn btn-ghost" onClick={() => void run(refresh)} disabled={busy || loading}>
             Refresh
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void syncInbox()} disabled={busy || loading}>
-            {busy ? "Checking…" : "Check inbox"}
           </button>
         </div>
       </header>

@@ -209,17 +209,6 @@ export default function Today() {
     });
   }
 
-  async function syncInbox() {
-    await run("sync", async () => {
-      const result = await api<{ synced: number; skipped_duplicates: number }>("/replies/sync", "POST");
-      await todayQuery.refetch({ throwOnError: true });
-      setNotice({
-        text: `${result.synced} new ${result.synced === 1 ? "reply" : "replies"} found. Today is up to date.`,
-        error: false,
-      });
-    });
-  }
-
   const canSend = Boolean(
     target?.channel === "email" && target.contactId && target.contactAddress.includes("@") &&
     draft?.is_approved && draft.approved_version === draft.version && !isEditing,
@@ -235,9 +224,6 @@ export default function Today() {
         <div className="contacted-header-actions">
           <button type="button" className="btn btn-ghost" onClick={() => void todayQuery.refetch()} disabled={todayQuery.isFetching || Boolean(busyAction)}>
             {todayQuery.isFetching && !busyAction ? "Refreshing…" : "Refresh Today"}
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void syncInbox()} disabled={Boolean(busyAction)}>
-            {busyAction === "sync" ? "Checking inbox…" : "Check inbox"}
           </button>
         </div>
       </header>

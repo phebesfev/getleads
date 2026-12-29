@@ -5,6 +5,8 @@ interface CustomerProfile {
   id: string;
   company_name: string;
   website_url: string;
+  industry: string;
+  location: string;
   summary: string;
   product_description: string;
   target_roles: string[];
@@ -16,6 +18,8 @@ interface CustomerProfile {
 interface DraftProfile {
   company_name: string;
   website_url: string;
+  industry: string;
+  location: string;
   summary: string;
   product_description: string;
   target_buyers: string[];
@@ -42,8 +46,8 @@ export default function FindProspects() {
   const [error, setError] = useState("");
   const [companyName, setCompanyName] = useState(selectedProfile?.company_name || "AbyssiniaSoft");
   const [companySize, setCompanySize] = useState("10 to 200 staff");
-  const [industries, setIndustries] = useState("");
-  const [geographies, setGeographies] = useState("");
+  const [industries, setIndustries] = useState(selectedProfile?.industry || "");
+  const [geographies, setGeographies] = useState(selectedProfile?.location || "");
   const [extraCriteria, setExtraCriteria] = useState("");
   const [linkedinUrls, setLinkedinUrls] = useState("");
   const [productDescription, setProductDescription] = useState(
@@ -116,6 +120,8 @@ export default function FindProspects() {
         const draft = (await pollJob(job.id)) as unknown as DraftProfile;
         setCompanyName(draft.company_name || "");
         setWebsite(draft.website_url || website);
+        setIndustries(draft.industry || "");
+        setGeographies(draft.location || "");
         setSummary(draft.summary || "");
         setProductDescription(draft.product_description || productDescription);
         setTargetRoles(draft.target_buyers?.length ? draft.target_buyers : ["Purchasing Manager", "Inventory Manager"]);
@@ -156,6 +162,8 @@ export default function FindProspects() {
     return {
       company_name: companyName.trim(),
       website_url: website.trim(),
+      industry: industries.trim(),
+      location: geographies.trim(),
       summary,
       product_description: productDescription,
       target_roles: targetRoles,
@@ -204,7 +212,7 @@ export default function FindProspects() {
     setStatusMessage("");
 
     try {
-      const savedProfileId = profileId || await saveProfile(false);
+      const savedProfileId = await saveProfile(false);
       if (!savedProfileId) {
         setStatusMessage("Save or select a profile before finding prospects.");
         return;
@@ -290,7 +298,7 @@ export default function FindProspects() {
               <form onSubmit={handleSubmit} className="form-grid">
               <div className="grid grid-cols-[minmax(0,1fr)_110px] items-end gap-3 max-sm:grid-cols-1">
                 <div>
-                  <label htmlFor="website" className="mb-2 block text-[12px] font-semibold text-[var(--muted)]">
+                  <label htmlFor="website" className="mb-2 block text-[12px] font-semibold text-(--muted)">
                     Website URL
                   </label>
                   <input
@@ -300,7 +308,7 @@ export default function FindProspects() {
                     value={website}
                     onChange={(event) => setWebsite(event.target.value)}
                     placeholder="Enter your website URL"
-                    className="h-11 w-full rounded-md border border-[#9da7a4] bg-white px-3 text-[12px] text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                    className="h-11 w-full rounded-md border border-[#9da7a4] bg-white px-3 text-[12px] text-(--ink) outline-none focus:border-(--accent)"
                   />
                 </div>
 
@@ -310,7 +318,7 @@ export default function FindProspects() {
               </div>
 
               {error && (
-                <div className="mt-4 flex min-h-[46px] items-center gap-3 rounded-md border border-[#696d69] bg-white px-3 py-2 text-[12px]">
+                <div className="mt-4 flex min-h-11.5 items-center gap-3 rounded-md border border-[#696d69] bg-white px-3 py-2 text-[12px]">
                   <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eadfdc] text-[11px] font-bold text-[#a56c61]">!</span>
                   {error}
                 </div>
@@ -320,7 +328,7 @@ export default function FindProspects() {
 
             <p className="manual-entry-prompt mt-4 text-[12px] text-[#7b8b8c]">
               Prefer to fill the profile yourself?{" "}
-              <button type="button" onClick={startManualEntry} className="text-[var(--accent)] underline underline-offset-2">
+              <button type="button" onClick={startManualEntry} className="text-(--accent) underline underline-offset-2">
                 Skip and enter manually
               </button>
             </p>
@@ -345,17 +353,32 @@ export default function FindProspects() {
           <div className="w-full">
             {steps}
 
+            {isSearching && (
+              <div className="panel progress-panel mb-6">
+                <div className="progress-head">
+                  <h2>Finding prospects</h2>
+                  <span className="progress-live">In progress</span>
+                </div>
+                <p className="hint progress-detail">
+                  We’re searching for people that match your profile. This can take a little while.
+                </p>
+                <div className="analysis-progress" role="status" aria-live="polite">
+                  <div className="progress-track" aria-hidden="true"><span /></div>
+                </div>
+              </div>
+            )}
+
             <section className="panel mb-7">
               <h2>Refine &amp; search</h2>
               <p className="hint">Edit anything that looks off, then run the search.</p>
               <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
-                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+                <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-(--muted)">
                   Your company
-                  <input value={companyName} onChange={(event) => setCompanyName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                  <input value={companyName} maxLength={150} onChange={(event) => setCompanyName(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-(--line) bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
                 </label>
               </div>
 
-              <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
+              <label className="mt-5 block text-[10px] font-bold uppercase tracking-[0.04em] text-(--muted)">
                 What you sell
                 <textarea value={productDescription} onChange={(event) => setProductDescription(event.target.value)} className="mt-2 h-[60px] w-full resize-none rounded-md border border-[var(--line)] bg-white px-3 py-3 text-[12px] leading-[1.5] normal-case tracking-normal text-[var(--ink)] outline-none" />
               </label>
@@ -374,14 +397,14 @@ export default function FindProspects() {
                 </div>
                 <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]" htmlFor="industries">
                   Industries
-                  <input id="industries" value={industries} onChange={(event) => setIndustries(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                  <input id="industries" value={industries} maxLength={150} onChange={(event) => setIndustries(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
                 </label>
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-4 max-sm:grid-cols-1">
                 <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]" htmlFor="geographies">
                   Geographies
-                  <input id="geographies" value={geographies} onChange={(event) => setGeographies(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
+                  <input id="geographies" value={geographies} maxLength={150} onChange={(event) => setGeographies(event.target.value)} className="mt-2 h-11 w-full rounded-md border border-[var(--line)] bg-white px-3 text-[12px] normal-case tracking-normal text-[var(--ink)] outline-none" />
                 </label>
                 <label className="block text-[10px] font-bold uppercase tracking-[0.04em] text-[var(--muted)]">
                   Company size

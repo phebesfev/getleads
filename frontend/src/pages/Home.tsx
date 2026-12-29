@@ -111,7 +111,7 @@ export default function Home() {
 
       <section className="">
 
-        <div className="mx-auto max-w-[1040px] px-8 py-7 max-md:px-4 max-md:py-5">
+        <div className="mx-auto max-w-260 px-8 py-7 max-md:px-4 max-md:py-5">
 
           <h2 className="mb-6 text-[29px] leading-none tracking-[-0.02em] text-[var(--ink)]">
             Good morning, {firstName}.

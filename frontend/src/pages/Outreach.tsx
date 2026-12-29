@@ -83,16 +83,10 @@ export default function Outreach() {
     return history.flatMap((item) => item.leads);
   }, [history, routeState?.runId]);
 
-  useEffect(() => {
-    if (!selectedId && allLeads.length > 0) setSelectedId(allLeads[0].id);
-  }, [allLeads, selectedId]);
+  const selectedRunId = routeState?.runId || history[0]?.runId;
 
   useEffect(() => {
-    const latestRun = routeState?.runId
-      ? history.find((item) => item.runId === routeState.runId)
-      : history[0];
-    if (!latestRun?.runId) return;
-    const selectedRunId = latestRun.runId;
+    if (!selectedRunId) return;
 
     const controller = new AbortController();
 
@@ -122,7 +116,7 @@ export default function Outreach() {
 
     void refreshLeads().catch(() => undefined);
     return () => controller.abort();
-  }, [routeState?.runId, history[0]?.runId]);
+  }, [selectedRunId]);
 
   const filteredLeads = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -134,7 +128,8 @@ export default function Outreach() {
 
   const selectedLead = allLeads.find((lead) => lead.id === selectedId) || filteredLeads[0] || null;
 
-  useEffect(() => {
+  function selectLead(leadId: string) {
+    setSelectedId(leadId);
     setMessage(null);
     setSubject("");
     setBody("");
@@ -143,7 +138,7 @@ export default function Outreach() {
     setRecipientEmail("");
     setIsEditing(false);
     setStatusMessage("");
-  }, [selectedLead?.id]);
+  }
 
   async function generateDraft() {
     if (!selectedLead) return;
@@ -375,7 +370,7 @@ export default function Outreach() {
           ) : (
             <div className="workspace-lead-list">
               {filteredLeads.map((lead) => (
-                <button key={lead.id} type="button" className={`workspace-lead ${selectedLead?.id === lead.id ? "active" : ""}`} onClick={() => setSelectedId(lead.id)}>
+                <button key={lead.id} type="button" className={`workspace-lead ${selectedLead?.id === lead.id ? "active" : ""}`} onClick={() => selectLead(lead.id)}>
                   <span className="prospect-avatar" aria-hidden="true">{lead.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}</span>
                   <span className="workspace-lead-copy">
                     <strong>{lead.name || "Unknown prospect"}</strong>

@@ -44,7 +44,7 @@ export default function LandingPage() {
 
         <div className="landing-preview" aria-label="Illustration of a prospect research workspace">
           <div className="preview-window">
-            <div className="preview-topline"><div className="preview-dots"><i /><i /><i /></div><span>Prospect research</span><span className="preview-topline-mark">G</span></div>
+            <div className="preview-topline"><div className="preview-dots"><i /><i /><i /></div><span>Prospect research</span><span className="preview-topline-mark"><img src={logo} alt="" /></span></div>
             <div className="preview-body">
               <div className="preview-sidebar"><span className="preview-sidebar-brand">GetLeads</span><div className="preview-nav-item preview-nav-active"><b>⌕</b> Find prospects</div><div className="preview-nav-item"><b>▤</b> Saved ICPs</div><div className="preview-nav-item"><b>↗</b> Outreach</div><div className="preview-sidebar-spacer" /><div className="preview-avatar">A</div></div>
               <div className="preview-main">

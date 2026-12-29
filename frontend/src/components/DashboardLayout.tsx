@@ -1,14 +1,14 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 
 const links = [
-	{ to: "/overview", label: "Overview", icon: "overview" },
 	{ to: "/today", label: "Today", icon: "today" },
 	{ to: "/find", label: "Find prospects", icon: "search" },
 	{ to: "/icps", label: "Saved profiles", icon: "icps" },
 	{ to: "/outreach", label: "Prospect workspace", icon: "outreach" },
 	{ to: "/contacted", label: "Contacted people", icon: "contacted" },
 	{ to: "/results", label: "Search history", icon: "history" },
-	{ to: "/settings", label: "Administration", icon: "settings" },
+	{ to: "/admin", label: "Administration", icon: "settings" },
 ];
 
 function NavIcon({ name }: { name: string }) {
@@ -26,14 +26,6 @@ function NavIcon({ name }: { name: string }) {
 			aria-hidden="true"
 			{...common}
 		>
-			{name === "overview" && (
-				<>
-					<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-					<rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-					<rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-					<rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-				</>
-			)}
 			{name === "today" && (
 				<>
 					<rect x="4" y="5.5" width="16" height="15" rx="2" />
@@ -108,12 +100,12 @@ export default function DashboardLayout() {
 		<div className="dash">
 			<aside className="sidebar">
 				<div className="sidebar-brand">
-					<span className="brand-mark">G</span>GetLeads
+					<img className="sidebar-logo" src={logo} alt="GetLeads" />
 				</div>
 				<div className="workspace-label">Workspace</div>
 				<nav className="sidebar-nav">
 					{links
-						.filter((l) => l.to !== "/settings" || isAdmin)
+						.filter((l) => l.to !== "/admin" || isAdmin)
 						.map((link) => (
 							<NavLink
 								key={link.to}
@@ -137,19 +129,15 @@ export default function DashboardLayout() {
 							<div className="user-email">{session?.email}</div>
 						</div>
 					</div>
-					<button
-						type="button"
-						className="btn btn-ghost btn-sm"
-						onClick={onLogout}
-					>
-						Log out
-					</button>
 				</div>
 			</aside>
 
 			<div className={isResultsPage ? "dash-main results-main" : "dash-main"}>
 				<header className="topbar">
 					<div className="topbar-title">Sales workspace</div>
+					<button type="button" className="btn btn-ghost btn-sm topbar-logout" onClick={onLogout}>
+						Log out
+					</button>
 				</header>
 				<div className="dash-content">
 					<Outlet />

@@ -1,14 +1,16 @@
+import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import DashboardLayout from "./components/DashboardLayout";
+import Admin from "./pages/Admin";
+import AdminLogin from "./pages/AdminLogin";
 import FindProspects from "./pages/FindProspects";
 import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
 import Outreach from "./pages/Outreach";
-import Overview from "./pages/Overview";
-import Results from "./pages/Results";
+import Results from "./pages/History";
 import SavedIcps from "./pages/SavedIcps";
-import Settings from "./pages/Settings";
-import Contacted from "./pages/contacted";
+import Contacted from "./pages/Contacted";
 import Today from "./pages/Today";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -17,12 +19,38 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const session = localStorage.getItem("access_token");
+  if (!session || localStorage.getItem("role") !== "admin") return <Navigate to="/admin/login" replace />;
+  return <>{children}</>;
+}
+
+function SessionExpiryRedirect() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => {
+    const handleExpiredSession = () => {
+      navigate(location.pathname.startsWith("/admin") ? "/admin/login" : "/login", { replace: true });
+    };
+    window.addEventListener("getleads:session-expired", handleExpiredSession);
+    return () => window.removeEventListener("getleads:session-expired", handleExpiredSession);
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
-    <Routes>
+    <>
+      <SessionExpiryRedirect />
+      <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<Login />} />
         <Route path="/sign-in" element={<Login />} />
+        <Route path="/reset-password" element={<Login />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<RequireAdmin><Admin /></RequireAdmin>} />
         <Route
           element={
             <RequireAuth>
@@ -30,17 +58,17 @@ export default function App() {
             </RequireAuth>
           }
         >
-          <Route path="/overview" element={<Overview />} />
+          <Route path="/overview" element={<Navigate to="/today" replace />} />
           <Route path="/find" element={<FindProspects />} />
           <Route path="/icps" element={<SavedIcps />} />
           <Route path="/outreach" element={<Outreach />} />
           <Route path="/contacted" element={<Contacted />} />
           <Route path="/today" element={<Today />} />
-          <Route path="/settings" element={<Settings />} />
           <Route path="/results" element={<Results />} />
           <Route path="/results/:runId" element={<Results />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+    </>
   );
 }
