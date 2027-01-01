@@ -36,3 +36,6 @@ class SearchRunRead(BaseModel):
     search_language: str
     max_items: int
     created_at: datetime
+    progress: int = 0
+    current_step: str | None = None
+    error: str | None = None

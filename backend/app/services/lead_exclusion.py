@@ -1,7 +1,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.search import DoNotContact, Lead, SearchRun
+from app.models.outreach import Contact
+from app.models.search import DoNotContact, Lead
 
 
 def normalize_identifier(value: str) -> str:
@@ -14,7 +15,7 @@ def get_excluded_urls(
     profile_id: str,
     current_run_id: str,
 ) -> set[str]:
-    """Return normalized URLs/addresses from do_not_contact and earlier runs for this profile."""
+    """Skip do-not-contact addresses and people already contacted."""
     excluded: set[str] = set()
 
     dnc_rows = db.scalars(
@@ -25,17 +26,27 @@ def get_excluded_urls(
         if norm:
             excluded.add(norm)
 
-    earlier_leads = db.scalars(
+    contacted_urls = db.scalars(
         select(Lead.linkedin_url)
-        .join(SearchRun, Lead.run_id == SearchRun.id)
+        .join(Contact, Contact.lead_id == Lead.id)
         .where(
-            SearchRun.user_id == user_id,
-            SearchRun.profile_id == profile_id,
-            SearchRun.id != current_run_id,
+            Contact.user_id == user_id,
+            Contact.status != "draft",
         )
     )
-    for url in earlier_leads:
-        norm = normalize_identifier(url)
+    for url in contacted_urls:
+        norm = normalize_identifier(url or "")
+        if norm:
+            excluded.add(norm)
+
+    contacted_addresses = db.scalars(
+        select(Contact.contact_address).where(
+            Contact.user_id == user_id,
+            Contact.status != "draft",
+        )
+    )
+    for addr in contacted_addresses:
+        norm = normalize_identifier(addr or "")
         if norm:
             excluded.add(norm)
 

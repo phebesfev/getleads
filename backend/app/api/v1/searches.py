@@ -69,17 +69,43 @@ def start_search(
     return job
 
 
+def _job_for_run(db: Session, run_id: str) -> Job | None:
+    jobs = db.scalars(
+        select(Job).where(Job.job_type == "lead_search").order_by(Job.created_at.desc()).limit(200)
+    )
+    for job in jobs:
+        if str((job.payload or {}).get("run_id") or "") == run_id:
+            return job
+    return None
+
+
+def _run_read(db: Session, run: SearchRun) -> SearchRunRead:
+    job = _job_for_run(db, run.id)
+    return SearchRunRead(
+        id=run.id,
+        profile_id=run.profile_id,
+        user_id=run.user_id,
+        status=run.status,
+        search_language=run.search_language,
+        max_items=run.max_items,
+        created_at=run.created_at,
+        progress=job.progress if job is not None else (100 if run.status == "succeeded" else 0),
+        current_step=job.current_step if job is not None else None,
+        error=job.error if job is not None else None,
+    )
+
+
 @router.get("/{run_id}", response_model=SearchRunRead)
 def get_search_run(
     run_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> SearchRun:
+) -> SearchRunRead:
     repo = BaseRepository(db, SearchRun, current_user.id)
     run = repo.get_by_id(run_id)
     if run is None:
         raise NotFoundError(f"SearchRun '{run_id}' not found")
-    return run
+    return _run_read(db, run)
 
 
 @router.get("/{run_id}/leads", response_model=list[LeadRead])
@@ -125,7 +151,7 @@ def list_search_runs(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[SearchRun]:
+) -> list[SearchRunRead]:
     stmt = (
         select(SearchRun)
         .where(SearchRun.user_id == current_user.id)
@@ -133,7 +159,7 @@ def list_search_runs(
         .offset(offset)
         .limit(limit)
     )
-    return list(db.scalars(stmt))
+    return [_run_read(db, run) for run in db.scalars(stmt)]
 
 
 @router.delete("/{run_id}", status_code=status.HTTP_204_NO_CONTENT)

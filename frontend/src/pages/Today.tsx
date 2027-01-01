@@ -278,7 +278,7 @@ export default function Today() {
                   {lead.fit_reason && <p className="today-item-reason">{lead.fit_reason}</p>}
                   <div className="today-item-actions">
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => openComposer(lead)}>Write message</button>
-                    {lead.linkedin_url && <a className="btn btn-ghost btn-sm" href={lead.linkedin_url} target="_blank" rel="noreferrer">LinkedIn profile</a>}
+                    {lead.linkedin_url && <a className="btn btn-ghost btn-sm" href={lead.linkedin_url} target="_blank" rel="noreferrer">{lead.linkedin_url.includes("linkedin.com") ? "LinkedIn profile" : "Open source"}</a>}
                   </div>
                 </article>
               ))}

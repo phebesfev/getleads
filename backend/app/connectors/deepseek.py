@@ -15,7 +15,7 @@ def call_deepseek_json(system_prompt: str, user_content: str) -> dict[str, Any]:
         raise AppError("missing_api_key", "DEEPSEEK_API_KEY is not configured", status_code=503)
 
     try:
-        with httpx.Client(timeout=30.0) as client:
+        with httpx.Client(timeout=60.0) as client:
             resp = client.post(
                 f"{settings.ai_base_url.rstrip('/')}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},

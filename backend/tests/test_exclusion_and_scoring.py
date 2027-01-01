@@ -50,7 +50,7 @@ def test_exclusion_and_evidence_based_scoring(
     )
     monkeypatch.setattr(
         "app.services.lead_search.search_people_apify",
-        lambda _queries, max_items=20: [
+        lambda _queries, max_items=20, **_kwargs: [
             {
                 "name": "Alice Blocked",
                 "role": "VP Sales",

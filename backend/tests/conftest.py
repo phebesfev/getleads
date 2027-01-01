@@ -26,6 +26,10 @@ def client(
     monkeypatch.setattr("app.api.v1.profiles.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.api.v1.searches.SessionLocal", db_session_factory)
     monkeypatch.setattr("app.main.SessionLocal", db_session_factory)
+    monkeypatch.setattr("app.services.lead_search.search_google_apify", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("app.services.lead_search.read_public_pages", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("app.services.lead_search.search_companies_apify", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("app.services.lead_search.fetch_website_text", lambda *_args, **_kwargs: "")
 
     app = create_app()
 

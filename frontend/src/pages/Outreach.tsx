@@ -473,7 +473,7 @@ export default function Outreach() {
                   {message && <p className="workspace-followup-hint" role="status">Status: {message.status}{message.is_approved ? " · Approved" : " · Approval required"}</p>}
 
                   {selectedLead.linkedin_url && channel === "LinkedIn" && (
-                    <a href={selectedLead.linkedin_url} target="_blank" rel="noreferrer" className="workspace-contact-links">Open LinkedIn profile ↗</a>
+                    <a href={selectedLead.linkedin_url} target="_blank" rel="noreferrer" className="workspace-contact-links">{selectedLead.linkedin_url.includes("linkedin.com") ? "Open LinkedIn profile ↗" : "Open source ↗"}</a>
                   )}
 
                   <div className="workspace-compose-actions">

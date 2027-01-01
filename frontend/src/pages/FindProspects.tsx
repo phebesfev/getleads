@@ -44,15 +44,13 @@ export default function FindProspects() {
   const [step, setStep] = useState<1 | 2 | 3>(selectedProfile ? 3 : 1);
   const [website, setWebsite] = useState(selectedProfile?.website_url || "");
   const [error, setError] = useState("");
-  const [companyName, setCompanyName] = useState(selectedProfile?.company_name || "AbyssiniaSoft");
+  const [companyName, setCompanyName] = useState(selectedProfile?.company_name || "");
   const [companySize, setCompanySize] = useState("10 to 200 staff");
   const [industries, setIndustries] = useState(selectedProfile?.industry || "");
   const [geographies, setGeographies] = useState(selectedProfile?.location || "");
   const [extraCriteria, setExtraCriteria] = useState("");
   const [linkedinUrls, setLinkedinUrls] = useState("");
-  const [productDescription, setProductDescription] = useState(
-    selectedProfile?.product_description || "Inventory software for Ethiopian shops, with offline stock counts and branch reports.",
-  );
+  const [productDescription, setProductDescription] = useState(selectedProfile?.product_description || "");
   const [searchName] = useState("Inventory software for retailers");
   const [language, setLanguage] = useState("English");
   const [maxPeople, setMaxPeople] = useState("20");
@@ -83,7 +81,7 @@ export default function FindProspects() {
   }
 
   async function pollJob(jobId: string): Promise<Record<string, unknown>> {
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < 400; attempt += 1) {
       const response = await fetch(`/api/v1/jobs/${jobId}`, { headers: authHeaders() });
       if (!response.ok) throw new Error(await readApiError(response, "Unable to check job progress."));
 
@@ -123,8 +121,8 @@ export default function FindProspects() {
         setIndustries(draft.industry || "");
         setGeographies(draft.location || "");
         setSummary(draft.summary || "");
-        setProductDescription(draft.product_description || productDescription);
-        setTargetRoles(draft.target_buyers?.length ? draft.target_buyers : ["Purchasing Manager", "Inventory Manager"]);
+        setProductDescription(draft.product_description || "");
+        setTargetRoles(draft.target_buyers?.length ? draft.target_buyers : []);
         setValueProposition(draft.value_proposition || "");
         setPainPoints(draft.pain_points || []);
         setProfileId(null);
@@ -230,31 +228,17 @@ export default function FindProspects() {
       });
       if (!response.ok) throw new Error(await readApiError(response, "Unable to start prospect search."));
 
-      const searchJob = (await response.json()) as JobRead;
-      const result = await pollJob(searchJob.id);
-      const runId = String(result.run_id || "");
-      if (!runId) throw new Error("Search completed but no run ID was returned.");
+      const searchJob = (await response.json()) as JobRead & { payload?: { run_id?: string } };
+      const runId = String(searchJob.payload?.run_id || "");
+      if (!runId) throw new Error("Search started but no run ID was returned.");
 
-      const leadsResponse = await fetch(`/api/v1/searches/${runId}/leads`, { headers: authHeaders() });
-      if (!leadsResponse.ok) throw new Error(await readApiError(leadsResponse, "Unable to load prospects."));
-
-      const leads = (await leadsResponse.json()) as Array<{
-        id: string;
-        company_name: string;
-        name: string;
-        role: string;
-        linkedin_url: string;
-        fit_score: number | null;
-        fit_reason: string | null;
-      }>;
       const storageKey = "getleads_search_history";
       const previousHistory = JSON.parse(localStorage.getItem(storageKey) || "[]") as Array<Record<string, unknown>>;
       localStorage.setItem(storageKey, JSON.stringify([
-        { runId, title: searchName, searchLanguage, createdAt: new Date().toISOString(), leads },
-        ...previousHistory,
+        { runId, title: companyName.trim() || searchName, searchLanguage, createdAt: new Date().toISOString(), leads: [] },
+        ...previousHistory.filter((item) => item.runId !== runId),
       ].slice(0, 20)));
-      setStatusMessage("Search finished. Opening search history...");
-      window.setTimeout(() => navigate("/results"), 900);
+      navigate(`/results/${runId}`);
     } catch (caughtError) {
       setStatusMessage(caughtError instanceof Error ? caughtError.message : "Unable to find prospects.");
     } finally {
