@@ -18,6 +18,13 @@ interface Reply {
   outcome: string | null;
   asks_to_stop: boolean;
 }
+interface SentMessage {
+  id: string;
+  contact_id: string;
+  subject: string;
+  body: string;
+  sent_at: string | null;
+}
 interface ReplySyncResult { synced: number; skipped_duplicates: number }
 interface ReplySuggestion { suggested_outcome: ReplyOutcome; reason: string }
 type ReplyOutcome = "interested" | "not_now" | "wrong_person" | "unsubscribe";
@@ -50,6 +57,7 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
 // The backend may send UTC times without a zone, so add one.
 const toDate = (v: string) => new Date(/(Z|[+-]\d\d:\d\d)$/.test(v) ? v : `${v}Z`);
 const formatDate = (v: string | null) => (v ? toDate(v).toLocaleDateString() : "-");
+const formatDateTime = (v: string | null) => (v ? toDate(v).toLocaleString() : "-");
 const isWaiting = (c: Contact) => c.status === "sent" || c.status === "follow_up_due";
 const isDue = (c: Contact) =>
   c.status === "follow_up_due" ||
@@ -71,6 +79,12 @@ export default function Contacted() {
   const repliesQuery = useQuery({
     queryKey: ["contacted", "replies"],
     queryFn: () => api<Reply[]>("/replies?limit=100"),
+  });
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const messagesQuery = useQuery({
+    queryKey: ["contacted", "messages", activeId],
+    queryFn: () => api<SentMessage[]>(`/contacts/${activeId}/messages`),
+    enabled: !!activeId,
   });
   const leadsQuery = useQuery({
     queryKey: ["contacted", "lead-names"],
@@ -96,7 +110,6 @@ export default function Contacted() {
   const leads = leadsQuery.data || {};
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
-  const [activeId, setActiveId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [replyText, setReplyText] = useState("");
   const [asksToStop, setAsksToStop] = useState(false);
@@ -109,6 +122,7 @@ export default function Contacted() {
     await Promise.all([
       contactsQuery.refetch({ throwOnError: true }),
       repliesQuery.refetch({ throwOnError: true }),
+      activeId ? messagesQuery.refetch({ throwOnError: true }) : Promise.resolve(),
     ]);
   }
 
@@ -133,7 +147,8 @@ export default function Contacted() {
   }
 
   const loading = contactsQuery.isLoading || repliesQuery.isLoading;
-  const loadError = contactsQuery.error || repliesQuery.error;
+  const loadError = contactsQuery.error || repliesQuery.error || messagesQuery.error;
+  const sentMessages = messagesQuery.data || [];
   const nameOf = (c: Contact) => leads[c.lead_id]?.name || c.contact_address || "Unknown contact";
 
   function select(id: string) {
@@ -320,33 +335,42 @@ export default function Contacted() {
             </div>
             <p className="hint contact-address-line">{active.contact_address || "No address saved"} · {active.channel}</p>
 
-            {replies.filter((r) => r.contact_id === active.id).map((r) => (
-              <div key={r.id} className="thread-bubble them">
-                <div className="thread-label">Their reply, {formatDate(r.received_at)}</div>
-                <p className="contact-message-preview">{r.reply_text}</p>
+            {[
+              ...sentMessages.filter((m) => m.contact_id === active.id).map((m) => ({ kind: "you" as const, at: m.sent_at || "", id: m.id, message: m })),
+              ...replies.filter((r) => r.contact_id === active.id).map((r) => ({ kind: "them" as const, at: r.received_at, id: r.id, reply: r })),
+            ].sort((a, b) => toDate(a.at || "1970-01-01").getTime() - toDate(b.at || "1970-01-01").getTime()).map((item) => item.kind === "you" ? (
+              <div key={`you-${item.id}`} className="thread-bubble you">
+                <div className="thread-label">Our message, {formatDateTime(item.message.sent_at)}</div>
+                {item.message.subject && <p><strong>{item.message.subject}</strong></p>}
+                <p className="contact-message-preview">{item.message.body}</p>
+              </div>
+            ) : (
+              <div key={item.reply.id} className="thread-bubble them">
+                <div className="thread-label">Their reply, {formatDateTime(item.reply.received_at)}</div>
+                <p className="contact-message-preview">{item.reply.reply_text}</p>
                 <div className="reply-tag-controls">
-                  <label htmlFor={`tag-${r.id}`}>Tag</label>
+                  <label htmlFor={`tag-${item.reply.id}`}>Tag</label>
                   <select
-                    id={`tag-${r.id}`}
-                    value={replyOutcomesById[r.id] || r.outcome || ""}
-                    onChange={(event) => setReplyOutcomesById((current) => ({ ...current, [r.id]: event.target.value as ReplyOutcome }))}
+                    id={`tag-${item.reply.id}`}
+                    value={replyOutcomesById[item.reply.id] || item.reply.outcome || ""}
+                    onChange={(event) => setReplyOutcomesById((current) => ({ ...current, [item.reply.id]: event.target.value as ReplyOutcome }))}
                     disabled={busy}
                   >
                     <option value="" disabled>Choose a tag</option>
-                    {replyOutcomes.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    {replyOutcomes.map((outcome) => <option key={outcome.value} value={outcome.value}>{outcome.label}</option>)}
                   </select>
-                  {!r.outcome && (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void suggestReplyTag(r)} disabled={busy}>
+                  {!item.reply.outcome && (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => void suggestReplyTag(item.reply)} disabled={busy}>
                       {busy ? "Working…" : "Suggest tag"}
                     </button>
                   )}
-                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void confirmReplyTag(r)} disabled={busy || !replyOutcomesById[r.id]}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void confirmReplyTag(item.reply)} disabled={busy || !replyOutcomesById[item.reply.id]}>
                     Confirm tag
                   </button>
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveLesson(r)} disabled={busy}>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => saveLesson(item.reply)} disabled={busy}>
                     Save lesson
                   </button>
-                  {replySuggestions[r.id]?.reason && <small>{replySuggestions[r.id].reason}</small>}
+                  {replySuggestions[item.reply.id]?.reason && <small>{replySuggestions[item.reply.id].reason}</small>}
                 </div>
               </div>
             ))}

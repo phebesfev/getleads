@@ -7,7 +7,7 @@ from app.core.crypto import decrypt_secret
 from app.core.database import get_db
 from app.core.errors import AppError, NotFoundError
 from app.core.security import get_current_user
-from app.models.outreach import Contact, Reply
+from app.models.outreach import Contact, Message, Reply
 from app.models.search import DoNotContact
 from app.models.settings import UserSettings
 from app.models.user import User
@@ -20,6 +20,8 @@ from app.schemas.outreach import (
     ReplySyncResult,
 )
 from app.services.reply_classifier import suggest_reply_outcome
+from app.services.reply_match import reply_belongs_to_conversation
+from app.services.reply_text import clean_reply_text
 
 router = APIRouter(prefix="/replies", tags=["replies"])
 
@@ -35,7 +37,7 @@ def _record_reply(
 ) -> Reply:
     reply = Reply(
         contact_id=contact.id,
-        reply_text=reply_text.strip(),
+        reply_text=clean_reply_text(reply_text) or reply_text.strip(),
         channel=channel,
         asks_to_stop=asks_to_stop,
         external_message_id=external_message_id,
@@ -88,7 +90,10 @@ def list_replies(
     )
     if contact_id is not None:
         stmt = stmt.where(Reply.contact_id == contact_id)
-    return list(db.scalars(stmt))
+    replies = list(db.scalars(stmt))
+    for reply in replies:
+        reply.reply_text = clean_reply_text(reply.reply_text) or reply.reply_text
+    return replies
 
 
 @router.post("/sync", response_model=ReplySyncResult)
@@ -120,6 +125,17 @@ def sync_replies(
         if contact is None:
             continue
 
+        sent_messages = list(
+            db.scalars(
+                select(Message).where(
+                    Message.contact_id == contact.id,
+                    Message.status == "sent",
+                )
+            )
+        )
+        if not reply_belongs_to_conversation(item, sent_messages):
+            continue
+
         ext_id = item["message_id"] or None
         if ext_id is not None:
             exists = db.scalar(
@@ -132,13 +148,15 @@ def sync_replies(
                 skipped += 1
                 continue
 
-        _record_reply(
+        reply = _record_reply(
             db,
             contact,
-            reply_text=item["body"],
+            reply_text=clean_reply_text(item["body"]) or item["body"],
             channel="email",
             external_message_id=ext_id,
         )
+        if item.get("received_at") is not None:
+            reply.received_at = item["received_at"]
         synced += 1
 
     db.commit()
@@ -162,7 +180,11 @@ def suggest_reply_classification(
     current_user: User = Depends(get_current_user),
 ) -> ReplyClassifySuggestion:
     reply, _ = _get_owned_reply(db, reply_id, current_user.id)
-    outcome, reason = suggest_reply_outcome(db, current_user.id, reply.reply_text)
+    outcome, reason = suggest_reply_outcome(
+        db,
+        current_user.id,
+        clean_reply_text(reply.reply_text) or reply.reply_text,
+    )
     return ReplyClassifySuggestion(suggested_outcome=outcome, reason=reason)
 
 

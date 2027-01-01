@@ -1,16 +1,23 @@
 import email
 import imaplib
+from datetime import UTC, datetime
 from email.message import Message as EmailMsg
-from email.utils import parseaddr
+from email.utils import parsedate_to_datetime, parseaddr
 from typing import TypedDict
 
 from app.core.errors import AppError
+from app.services.reply_text import clean_reply_text
 
 
 class ImapReplyItem(TypedDict):
     from_email: str
     message_id: str
     body: str
+    raw_body: str
+    subject: str
+    in_reply_to: str
+    references: str
+    received_at: datetime | None
 
 
 def _extract_plain_text(msg: EmailMsg) -> str:
@@ -25,6 +32,19 @@ def _extract_plain_text(msg: EmailMsg) -> str:
         if isinstance(payload, bytes):
             return payload.decode("utf-8", errors="replace").strip()
     return ""
+
+
+def _message_date(msg: EmailMsg) -> datetime | None:
+    raw = str(msg.get("Date") or "").strip()
+    if not raw:
+        return None
+    try:
+        value = parsedate_to_datetime(raw)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
 
 
 def fetch_recent_replies_imap(
@@ -58,13 +78,19 @@ def fetch_recent_replies_imap(
                 parsed = email.message_from_bytes(raw_bytes)
                 _, from_email = parseaddr(parsed.get("From", ""))
                 external_id = parsed.get("Message-ID", "").strip()
-                body = _extract_plain_text(parsed)
+                raw_body = _extract_plain_text(parsed)
+                body = clean_reply_text(raw_body)
                 if from_email and body:
                     items.append(
                         {
                             "from_email": from_email.lower(),
                             "message_id": external_id,
                             "body": body,
+                            "raw_body": raw_body,
+                            "subject": str(parsed.get("Subject") or "").strip(),
+                            "in_reply_to": str(parsed.get("In-Reply-To") or "").strip(),
+                            "references": str(parsed.get("References") or "").strip(),
+                            "received_at": _message_date(parsed),
                         }
                     )
     except (OSError, imaplib.IMAP4.error) as exc:

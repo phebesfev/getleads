@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.outreach import Contact
+from app.models.outreach import Contact, Message
 from app.models.search import Company, Lead, SearchRun
 
 
@@ -51,6 +51,17 @@ def _seed_sent_contact(
             follow_up_at=datetime.now(UTC) + timedelta(days=5),
         )
         db.add(contact)
+        db.flush()
+        db.add(
+            Message(
+                contact_id=contact.id,
+                channel="email",
+                subject="Quick question",
+                body="Hi Jane, I wanted to ask about your operations.",
+                status="sent",
+                sent_at=datetime.now(UTC) - timedelta(hours=1),
+            )
+        )
         db.commit()
         return contact.id
 
@@ -88,6 +99,51 @@ def test_manual_reply_cancels_follow_up_br03(
     assert len(listed.json()) == 1
 
 
+def test_quoted_reply_keeps_only_the_new_text(
+    client: TestClient,
+    db_session_factory: sessionmaker[Session],
+) -> None:
+    token = _register_and_login(client, "quoted_reply@example.com")
+    contact_id = _seed_sent_contact(client, db_session_factory, token, "jane@beta.com")
+
+    resp = client.post(
+        "/api/v1/replies",
+        json={
+            "contact_id": contact_id,
+            "reply_text": (
+                "hello On Fri, Jan 1, 2027 at 4:14 AM GetLeads <seller@example.com> wrote:\n"
+                "> Hi Jane,\n"
+                "> \n"
+                "> Original outreach text.\n"
+                "> --\n"
+                "> Confidential footer"
+            ),
+            "channel": "email",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 201
+    assert resp.json()["reply_text"] == "hello"
+
+    listed = client.get(
+        f"/api/v1/replies?contact_id={contact_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert listed.json()[0]["reply_text"] == "hello"
+
+
+def test_clean_reply_text_handles_wrapped_gmail_header() -> None:
+    from app.services.reply_text import clean_reply_text
+
+    raw = (
+        "hello\n\n"
+        "On Fri, Jan 1, 2027 at 4:14\u202fAM GetLeads <seller@example.com>\n"
+        "wrote:\n"
+        "> Hi Jane,"
+    )
+    assert clean_reply_text(raw) == "hello"
+
+
 def test_imap_sync_attaches_reply_and_skips_duplicates(
     client: TestClient,
     db_session_factory: sessionmaker[Session],
@@ -113,11 +169,25 @@ def test_imap_sync_attaches_reply_and_skips_duplicates(
                 "from_email": "jane@beta.com",
                 "message_id": "<msg-123@beta.com>",
                 "body": "Interested! Send me calendar times.",
+                "raw_body": "Interested! Send me calendar times.",
+                "subject": "Re: Quick question",
+                "in_reply_to": "",
+                "references": "",
+            },
+            {
+                "from_email": "jane@beta.com",
+                "message_id": "<msg-old@beta.com>",
+                "body": "hello",
+                "raw_body": "hello\n\nOn Wed, Dec 30, 2026 Someone wrote:\n> Old unrelated note",
+                "subject": "Re: Old unrelated note",
+                "in_reply_to": "",
+                "references": "",
             },
             {
                 "from_email": "stranger@other.com",
                 "message_id": "<msg-999@other.com>",
                 "body": "Newsletter",
+                "subject": "News",
             },
         ],
     )
@@ -136,3 +206,19 @@ def test_imap_sync_attaches_reply_and_skips_duplicates(
     second = client.post("/api/v1/replies/sync", headers={"Authorization": f"Bearer {token}"})
     assert second.status_code == 200
     assert second.json() == {"synced": 0, "skipped_duplicates": 1}
+
+    listed = client.get(
+        f"/api/v1/replies?contact_id={contact_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert listed.status_code == 200
+    assert [item["reply_text"] for item in listed.json()] == ["Interested! Send me calendar times."]
+
+    messages = client.get(
+        f"/api/v1/contacts/{contact_id}/messages",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert messages.status_code == 200
+    assert len(messages.json()) == 1
+    assert messages.json()[0]["subject"] == "Quick question"
+    assert messages.json()[0]["status"] == "sent"

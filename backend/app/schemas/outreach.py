@@ -53,6 +53,7 @@ class MessageRead(BaseModel):
     approved_version: int | None
     status: str
     sent_at: datetime | None
+    outbound_message_id: str | None = None
     created_at: datetime
 
 

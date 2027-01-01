@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.models.outreach import Contact, Reply
 from app.models.search import Lead, SearchRun
 from app.models.settings import UserSettings
+from app.services.reply_text import clean_reply_text
 from app.schemas.today import (
     BestNextLeadItem,
     FollowUpDueItem,
@@ -61,7 +62,7 @@ def build_today_summary(db: Session, user_id: str) -> TodayResponse:
                     lead_id=contact.lead_id,
                     lead_name=lead_name,
                     contact_address=contact.contact_address,
-                    reply_text=latest_reply.reply_text,
+                    reply_text=clean_reply_text(latest_reply.reply_text) or latest_reply.reply_text,
                     received_at=latest_reply.received_at,
                 )
             )

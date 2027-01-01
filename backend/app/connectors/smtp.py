@@ -2,6 +2,7 @@ import smtplib
 import socket
 import ssl
 from email.message import EmailMessage
+from email.utils import make_msgid
 
 from app.core.errors import AppError
 
@@ -25,15 +26,18 @@ def send_email_smtp(
     to_email: str,
     subject: str,
     body: str,
-) -> None:
+) -> str:
     """Send a plain-text email over SMTP (supports port 465 SSL and 587 STARTTLS)."""
     if not host or not from_email:
         raise AppError("mailbox_not_configured", "SMTP settings are incomplete", status_code=400)
 
+    domain = from_email.split("@")[-1] if "@" in from_email else "localhost"
+    message_id = make_msgid(domain=domain)
     msg = EmailMessage()
     msg["From"] = f"{from_name} <{from_email}>" if from_name else from_email
     msg["To"] = to_email
     msg["Subject"] = subject
+    msg["Message-ID"] = message_id
     msg.set_content(body)
 
     try:
@@ -77,3 +81,4 @@ def send_email_smtp(
                 server.close()
     except (OSError, smtplib.SMTPException) as exc:
         raise AppError("smtp_send_failed", f"SMTP send failed: {exc}", status_code=502) from exc
+    return message_id

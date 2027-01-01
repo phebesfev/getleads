@@ -105,6 +105,25 @@ def update_contact(
     return contact
 
 
+@router.get("/{contact_id}/messages", response_model=list[MessageRead])
+def list_contact_messages(
+    contact_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Message]:
+    repo = BaseRepository(db, Contact, current_user.id)
+    contact = repo.get_by_id(contact_id)
+    if contact is None:
+        raise NotFoundError(f"Contact '{contact_id}' not found")
+    return list(
+        db.scalars(
+            select(Message)
+            .where(Message.contact_id == contact.id, Message.status == "sent")
+            .order_by(Message.sent_at.asc(), Message.created_at.asc())
+        )
+    )
+
+
 @router.post("/{contact_id}/draft", response_model=MessageRead, status_code=status.HTTP_201_CREATED)
 def create_draft(
     contact_id: str,
@@ -243,7 +262,7 @@ def send_message(
             )
 
         try:
-            send_email_smtp(
+            outbound_id = send_email_smtp(
                 host=user_settings.smtp_host,
                 port=user_settings.smtp_port,
                 username=user_settings.smtp_username,
@@ -255,6 +274,8 @@ def send_message(
                 subject=msg.subject,
                 body=msg.body,
             )
+            if outbound_id:
+                msg.outbound_message_id = outbound_id
         except Exception:
             msg.status = "failed"
             db.commit()
